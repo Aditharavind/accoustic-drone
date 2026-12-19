@@ -1,0 +1,65 @@
+name: Offline packages
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [all, windows, x86_64, aarch64]
+        default: all
+        description: Target
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows
+            runner: windows-latest
+          - target: x86_64
+            runner: ubuntu-latest
+          - target: aarch64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 28
+    permissions:
+      contents: write
+    steps:
+      - if: inputs.platform == 'all' || inputs.platform == matrix.target
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: inputs.platform == 'all' || inputs.platform == matrix.target
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare and package CPU runtime
+        if: inputs.platform == 'all' || inputs.platform == matrix.target
+        shell: bash
+        run: |
+          python -m pip install uv==0.13.15
+          python packaging/runtime.py ${{ matrix.target }}
+          python packaging/build.py ${{ matrix.target }} runtime-${{ matrix.target }} output
+      - name: Check the Windows x64 application
+        if: matrix.target == 'windows' && (inputs.platform == 'windows' || inputs.platform == 'all')
+        shell: pwsh
+        run: |
+          $env:SKYEAR_NO_WINDOW = "1"
+          Expand-Archive -Path output/SkyEar8_Hybrid_Windows_x64.zip -DestinationPath C:\SkyTest
+          Set-Location C:\SkyTest\SkyEar360
+          .\runtime\python.exe -B -u start.py --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check the Linux archive
+        if: matrix.target != 'windows' && (inputs.platform == matrix.target || inputs.platform == 'all')
+        shell: bash
+        run: |
+          tar -xzf output/*.tar.gz
+          cd SkyEar360
+          if [ "${{ matrix.target }}" = x86_64 ]; then bash check_model.sh; else file runtime/python/bin/python3.12 | grep 'aarch64'; fi
+      - name: Attach tested package to private release
+        if: inputs.platform == 'all' || inputs.platform == matrix.target
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: gh release upload v8.2.0 output/*
