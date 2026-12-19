@@ -33,6 +33,8 @@ Each archive includes the model weights, CPU runtime, browser UI, temperature co
 
 ## Measurements
 
+[Traffic delay investigation](docs/DETECTION_DELAY.md) explains the 21-second replay delay and a tested one-second bypass, including its increased false alerts.
+
 Each row used the same 480 simulated backgrounds and matched mixtures of 24 recorded drone events with traffic, construction, phone music and outdoor noise. A positive counts only when the matched background did not alert. The same recordings appear under multiple conditions.
 
 | Preset | False-alert scenes | Detections at −10 dB | Detections at 0 dB |
