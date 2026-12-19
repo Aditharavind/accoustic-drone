@@ -1,0 +1,4 @@
+# The offline app verifies its model manifest and Python sources byte for byte.
+# Preserve those bytes on Windows checkouts, including native CRLF in launchers.
+app/** -text
+*.sh text eol=lf
