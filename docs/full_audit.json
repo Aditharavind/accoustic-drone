@@ -1,0 +1,38 @@
+{
+  "summary": {
+    "train": {
+      "groups": 32000,
+      "variants": 96000,
+      "per_temp_and_kind": 400,
+      "motors": 7967,
+      "multi": 9634,
+      "recorded": 10409,
+      "phone": 12860,
+      "min_temp": 10.0,
+      "max_temp": 50.0
+    },
+    "val": {
+      "groups": 3200,
+      "variants": 9600,
+      "per_temp_and_kind": 40,
+      "motors": 1027,
+      "multi": 957,
+      "recorded": 1028,
+      "phone": 1290,
+      "min_temp": 10.0,
+      "max_temp": 50.0
+    },
+    "test": {
+      "groups": 3200,
+      "variants": 9600,
+      "per_temp_and_kind": 40,
+      "motors": 1013,
+      "multi": 953,
+      "recorded": 642,
+      "phone": 1306,
+      "min_temp": 10.0,
+      "max_temp": 50.0
+    }
+  },
+  "overlaps": []
+}

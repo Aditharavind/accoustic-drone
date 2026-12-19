@@ -1,0 +1,331 @@
+{
+  "test": {
+    "baseline": {
+      "n": 480,
+      "control": 63,
+      "weak": 39,
+      "equal": 168
+    },
+    "hybrid": {
+      "n": 480,
+      "control": 55,
+      "weak": 54,
+      "equal": 199
+    },
+    "added_controls": 1,
+    "removed_controls": 9,
+    "lost": [
+      0,
+      3
+    ]
+  },
+  "field": {
+    "20261207_line__background__0001_bg_frontyard_174133": [
+      604,
+      0,
+      0,
+      null,
+      null
+    ],
+    "20261207_line__background__0002_bg_frontyard_175743": [
+      116,
+      0,
+      0,
+      null,
+      null
+    ],
+    "20261207_line__background__0003_bg_Outdoor_175914": [
+      241,
+      0,
+      0,
+      null,
+      null
+    ],
+    "20261207_line__background__0004_bg_Outdoor_181010": [
+      241,
+      0,
+      0,
+      null,
+      null
+    ],
+    "20261207_line__drone__0001_x0_y10_z0.87_144726": [
+      130,
+      128,
+      124,
+      3.0,
+      3.0
+    ],
+    "20261207_line__drone__0002_drone_180357": [
+      26,
+      0,
+      0,
+      null,
+      null
+    ],
+    "20261207_line__drone__0003_drone_180419": [
+      135,
+      22,
+      1,
+      39.5,
+      60.5
+    ],
+    "20261207_line__drone__0004_drone_181344": [
+      211,
+      3,
+      2,
+      68.5,
+      68.5
+    ],
+    "R001": [
+      62,
+      0,
+      0,
+      null,
+      null
+    ],
+    "R004": [
+      121,
+      119,
+      90,
+      3.0,
+      3.0
+    ],
+    "R008": [
+      125,
+      113,
+      69,
+      3.0,
+      3.0
+    ],
+    "R009": [
+      120,
+      118,
+      78,
+      3.0,
+      3.0
+    ],
+    "R010": [
+      39,
+      37,
+      37,
+      3.0,
+      3.0
+    ],
+    "R012": [
+      408,
+      79,
+      34,
+      3.0,
+      3.5
+    ],
+    "check_2": [
+      13,
+      0,
+      0,
+      null,
+      null
+    ]
+  },
+  "by_kind": {
+    "ambient": {
+      "baseline": {
+        "n": 48,
+        "control": 4,
+        "weak": 3,
+        "equal": 18
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 3,
+        "weak": 5,
+        "equal": 19
+      },
+      "added_controls": 0,
+      "removed_controls": 1,
+      "lost": [
+        0,
+        1
+      ]
+    },
+    "auto_rickshaw": {
+      "baseline": {
+        "n": 48,
+        "control": 10,
+        "weak": 4,
+        "equal": 13
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 9,
+        "weak": 6,
+        "equal": 18
+      },
+      "added_controls": 0,
+      "removed_controls": 1,
+      "lost": [
+        0,
+        0
+      ]
+    },
+    "bus": {
+      "baseline": {
+        "n": 48,
+        "control": 7,
+        "weak": 6,
+        "equal": 15
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 6,
+        "weak": 7,
+        "equal": 17
+      },
+      "added_controls": 0,
+      "removed_controls": 1,
+      "lost": [
+        0,
+        0
+      ]
+    },
+    "car": {
+      "baseline": {
+        "n": 48,
+        "control": 1,
+        "weak": 3,
+        "equal": 19
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 1,
+        "weak": 4,
+        "equal": 21
+      },
+      "added_controls": 0,
+      "removed_controls": 0,
+      "lost": [
+        0,
+        0
+      ]
+    },
+    "construction": {
+      "baseline": {
+        "n": 48,
+        "control": 2,
+        "weak": 2,
+        "equal": 14
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 2,
+        "weak": 3,
+        "equal": 22
+      },
+      "added_controls": 0,
+      "removed_controls": 0,
+      "lost": [
+        0,
+        0
+      ]
+    },
+    "mixed": {
+      "baseline": {
+        "n": 48,
+        "control": 8,
+        "weak": 4,
+        "equal": 24
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 5,
+        "weak": 6,
+        "equal": 26
+      },
+      "added_controls": 0,
+      "removed_controls": 3,
+      "lost": [
+        0,
+        1
+      ]
+    },
+    "motorcycle": {
+      "baseline": {
+        "n": 48,
+        "control": 7,
+        "weak": 4,
+        "equal": 18
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 7,
+        "weak": 6,
+        "equal": 20
+      },
+      "added_controls": 0,
+      "removed_controls": 0,
+      "lost": [
+        0,
+        0
+      ]
+    },
+    "phone": {
+      "baseline": {
+        "n": 48,
+        "control": 7,
+        "weak": 4,
+        "equal": 14
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 6,
+        "weak": 6,
+        "equal": 16
+      },
+      "added_controls": 0,
+      "removed_controls": 1,
+      "lost": [
+        0,
+        0
+      ]
+    },
+    "scooter": {
+      "baseline": {
+        "n": 48,
+        "control": 11,
+        "weak": 5,
+        "equal": 15
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 10,
+        "weak": 6,
+        "equal": 20
+      },
+      "added_controls": 0,
+      "removed_controls": 1,
+      "lost": [
+        0,
+        0
+      ]
+    },
+    "truck": {
+      "baseline": {
+        "n": 48,
+        "control": 6,
+        "weak": 4,
+        "equal": 18
+      },
+      "hybrid": {
+        "n": 48,
+        "control": 6,
+        "weak": 5,
+        "equal": 20
+      },
+      "added_controls": 1,
+      "removed_controls": 1,
+      "lost": [
+        0,
+        1
+      ]
+    }
+  }
+}

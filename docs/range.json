@@ -1,0 +1,49 @@
+{
+  "source_snr_db_at_10m": [
+    20,
+    30
+  ],
+  "path_m": 500,
+  "results": {
+    "traffic": {
+      "baseline": {
+        "n": 240,
+        "control": 30,
+        "weak": 2,
+        "equal": 34
+      },
+      "hybrid": {
+        "n": 240,
+        "control": 27,
+        "weak": 4,
+        "equal": 41
+      },
+      "added_controls": 2,
+      "removed_controls": 5,
+      "lost": [
+        0,
+        2
+      ]
+    },
+    "default": {
+      "baseline": {
+        "n": 240,
+        "control": 30,
+        "weak": 2,
+        "equal": 34
+      },
+      "hybrid": {
+        "n": 240,
+        "control": 32,
+        "weak": 2,
+        "equal": 38
+      },
+      "added_controls": 2,
+      "removed_controls": 0,
+      "lost": [
+        0,
+        2
+      ]
+    }
+  }
+}

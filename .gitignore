@@ -35,3 +35,10 @@ training/**/*.parquet
 training/**/*.tar.gz
 training/**/*.zip
 .DS_Store
+training/runs/sky8v2/packed/
+training/runs/traffic_1218/data/
+training/runs/sky8v2/*.npy
+training/**/*.tmp
+training/runs/million_1218/dataset.json
+/runtime-*/
+/output/

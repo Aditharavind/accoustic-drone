@@ -1,0 +1,87 @@
+{
+  "candidate": {
+    "epoch": 15,
+    "threshold": 0.9992510676383972,
+    "trained": 19200,
+    "n": 1920,
+    "false": 127,
+    "credited": [
+      160,
+      949
+    ],
+    "field": 6,
+    "miss": [
+      "20261207_line__drone__0002_drone_180357",
+      "20261207_line__drone__0003_drone_180419",
+      "20261207_line__drone__0004_drone_181344"
+    ],
+    "bg": 0,
+    "bn": 1202,
+    "gen": {
+      "persistent": 60,
+      "windows": 62
+    },
+    "seq": {
+      "pairs": 240,
+      "control": 0,
+      "minus10": 4,
+      "equal": 16
+    }
+  },
+  "candidate_b": {
+    "epoch": 15,
+    "threshold": 0.9709088802337646,
+    "trained": 28800,
+    "n": 3200,
+    "false": 66,
+    "credited": [
+      159,
+      1312
+    ],
+    "field": 8,
+    "miss": [
+      "20261207_line__drone__0002_drone_180357"
+    ],
+    "bg": 0,
+    "bn": 1202,
+    "gen": {
+      "persistent": 60,
+      "windows": 62
+    },
+    "seq": {
+      "pairs": 240,
+      "control": 3,
+      "minus10": 13,
+      "equal": 39
+    }
+  },
+  "candidate_c": {
+    "epoch": 17,
+    "threshold": 0.9690619111061096,
+    "trained": 32000,
+    "n": 3200,
+    "false": 95,
+    "credited": [
+      188,
+      1448
+    ],
+    "field": 6,
+    "miss": [
+      "20261207_line__drone__0002_drone_180357",
+      "R004",
+      "R012"
+    ],
+    "bg": 0,
+    "bn": 1202,
+    "gen": {
+      "persistent": 0,
+      "windows": 62
+    },
+    "seq": {
+      "pairs": 240,
+      "control": 0,
+      "minus10": 12,
+      "equal": 39
+    }
+  }
+}
