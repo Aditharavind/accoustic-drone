@@ -46,7 +46,12 @@ def main():
         assert (rt/'python/bin/python3').exists()
         (rt/'arch').write_text(mode+'\n')
         def scrub(meta):
-            if not include(Path(meta.name)):return None
+            # Dependencies use module names like opentelemetry.logs and gradio.settings.
+            # Apply the user-data exclusions only to app files, never installed wheels.
+            if meta.name.startswith("SkyEar360/runtime/"):
+                path=Path(meta.name)
+                if "__pycache__" in path.parts or path.suffix==".pyc" or path.name=="direct_url.json":return None
+            elif not include(Path(meta.name)):return None
             if '/torch/test/' in meta.name or '/torch/include/' in meta.name:return None
             meta.uid=meta.gid=0
             meta.uname=meta.gname='root'
