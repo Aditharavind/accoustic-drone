@@ -1,0 +1,51 @@
+name: Check released desktop UI
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        default: v8.2.0
+        description: Release to verify
+permissions:
+  contents: read
+jobs:
+  check:
+    # The release may still be a draft when the owner requests this check.
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            archive: SkyEar8_Hybrid_Windows_x64.zip
+          - runner: ubuntu-latest
+            archive: SkyEar8_Hybrid_Ubuntu_x86_64.tar.gz
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          FILE: ${{ matrix.archive }}
+        run: |
+          gh release download "$TAG" -p "$FILE" -p "$FILE.sha256"
+          sha256sum -c "$FILE.sha256"
+      - name: Check packaged models and extract the archive
+        shell: bash
+        env:
+          FILE: ${{ matrix.archive }}
+        run: |
+          python tests/check_release.py "$FILE"
+          if [[ "$FILE" == *.zip ]]; then
+            python -m zipfile -e "$FILE" .
+          else
+            tar -xzf "$FILE"
+          fi
+      - name: Launch the packaged application and check its local interface
+        run: python tests/check_ui.py SkyEar360
