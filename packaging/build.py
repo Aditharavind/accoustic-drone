@@ -67,6 +67,6 @@ def main():
         subprocess.run(['gzip','-t',part],check=True)
     part.replace(target)
     line=digest(target)+'  '+target.name+'\n'
-    target.with_name(name+'.sha256').write_text(line)
+    target.with_name(name+'.sha256').write_bytes(line.encode('ascii'))
     print(line.strip())
 if __name__=='__main__':main()

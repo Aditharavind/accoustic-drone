@@ -4,11 +4,23 @@ from pathlib import Path
 import numpy as np
 ROOT=Path(__file__).resolve().parent
 REPO='Aditharavind/skyear360-drone-dataset'
+def member(folder,kind,rel):
+    # HF snapshots are directories of relative symlinks to content-addressed blobs.
+    rel=Path(rel)
+    if len(rel.parts)!=2 or rel.parts[0]!=kind or rel.name=="..":
+        raise ValueError(str(rel))
+    base=folder.resolve()
+    actual=(base/rel).resolve(strict=True)
+    if actual.parent==base/kind:
+        return actual
+    if (base.parent.name=="snapshots" and base.parent.parent.name=="datasets--"+REPO.replace("/","--")
+        and actual.parent==base.parent.parent/"blobs"):
+        return actual
+    raise ValueError(str(rel))
 def verify(folder,kind):
     for line in (folder/kind/'SHA256SUMS').read_text().splitlines():
         required,rel=line.split(maxsplit=1)
-        p=(folder/rel).resolve()
-        if not p.is_relative_to((folder/kind).resolve()):raise ValueError(rel)
+        p=member(folder,kind,rel)
         with p.open('rb') as f:actual=hashlib.file_digest(f,'sha256').hexdigest()
         if actual!=required:raise ValueError('Checksum failed for '+rel)
 def restore(folder,kind):
@@ -39,7 +51,7 @@ def restore(folder,kind):
     for name,s in source.items():
         dest=ROOT/'runs/sky8v2'/s['source']
         if s['source'] not in ('motor','hard','scenes') or s['split'] not in ('train','val','test'):raise ValueError(name)
-        if not (folder/name).resolve().is_relative_to((folder/kind).resolve()):raise ValueError(name)
+        member(folder,kind,name)
         dest.mkdir(exist_ok=True)
         with np.load(folder/name,allow_pickle=False) as f:
             x=f['x']
