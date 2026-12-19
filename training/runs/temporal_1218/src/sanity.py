@@ -1,0 +1,25 @@
+from train import *
+torch.set_num_threads(2)
+torch.manual_seed(123)
+p=next(iter((D/'blocks').glob('*.npz')))
+i=int(p.stem)
+x,m=read_groups(i,i+1)
+M,A=targets(m)
+r,y,w=real_sequences()
+assert r.shape[1:]==(7,126)
+print('training sessions yield',len(y),'rolling real sequences')
+net=Temporal(True)
+z=net(x.flatten(0,1)).view(len(m),3,7)
+l=time_loss(z,M,A)
+l.backward()
+assert all(p.grad is not None and torch.isfinite(p.grad).all() for p in net.parameters() if p.requires_grad)
+net.eval()
+xx=x[:,1].clone()
+with torch.inference_mode():
+    full=net(xx)
+    xx[:,4:]=0
+    altered=net(xx)
+    assert torch.allclose(full[:,:4],altered[:,:4],atol=1e-4)
+    assert torch.allclose(full[:,:4],net(xx[:,:4]),atol=1e-4)
+    assert (full[:,-1]-net(x[:,1,-1:])[:,0]).abs().mean()>.001
+print('Finite gradients and causal masking passed')
