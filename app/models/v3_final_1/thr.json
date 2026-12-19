@@ -1,0 +1,6 @@
+{
+ "thr_logit": -0.6022716641426086,
+ "n_windows": 241,
+ "source": "data/20261207_line/background/0003_bg_Outdoor_175914",
+ "note": "99.5th percentile of fused logits on site background"
+}

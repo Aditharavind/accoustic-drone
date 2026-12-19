@@ -35,6 +35,7 @@ if __name__=='__main__':
     g.prepare()
     with ProcessPoolExecutor(24,mp_context=mp.get_context('fork'),initializer=g.init) as pool:
         dataset=list(pool.map(scene,range(240)))
-    result=run(summarize(dataset,cfg),cfg,cfg['support_floor'])
+    tables=summarize(dataset,cfg)
+    result=dict(traffic=run(tables,cfg,cfg['support_floor']),default=run(tables,cfg,-np.inf))
     (D/'range.json').write_text(json.dumps(dict(source_snr_db_at_10m=[20,30],path_m=500,results=result),indent=2))
     print(result)

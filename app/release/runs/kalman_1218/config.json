@@ -1,0 +1,46 @@
+{
+  "key": "spatial",
+  "mode": "kalman",
+  "threshold": 4.071171128948825,
+  "alpha": 1.0,
+  "offset": -0.5881055894505938,
+  "sha256": "df1c217073c66493019ce8e9ecb7c550571aa5b37a04fcb3ed9e32c7f9807811",
+  "comparisons": {
+    "base_fixed": {
+      "threshold": 4.389017803061866,
+      "validation": [
+        4,
+        1,
+        18,
+        49
+      ]
+    },
+    "base_kalman": {
+      "threshold": 4.659276718399418,
+      "validation": [
+        4,
+        0,
+        16,
+        48
+      ]
+    },
+    "spatial_fixed": {
+      "threshold": 4.046729679717936,
+      "validation": [
+        4,
+        4,
+        34,
+        67
+      ]
+    },
+    "spatial_kalman": {
+      "threshold": 4.071171128948825,
+      "validation": [
+        4,
+        6,
+        35,
+        67
+      ]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+ "kind": "transformer",
+ "seed": 2048,
+ "epochs": 14,
+ "parameter_count": 11137,
+ "validation": {
+  "threshold": 2.447638988494873,
+  "near": 0.6010976336863497,
+  "far": 0.1659701774274673,
+  "weak": 0.04406861267935683,
+  "selection": 0.23818157206775475,
+  "order": 0.9285714285714286,
+  "epoch": 9,
+  "seconds": 9.44,
+  "loss": 1.488314403187145
+ },
+ "traffic_floor": 0.5472193360328674,
+ "traffic_high": 2.447638988494873,
+ "sha256": "3c2b535804f294e8e273e0db7cb8237edf43485f75728cf72594f8237bdfb49c",
+ "dataset_sha256": "3431b696161d3f3ae1221c32573ff2f739bfdab6d69f4302eea1be3de113d5ef"
+}

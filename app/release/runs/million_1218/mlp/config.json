@@ -1,0 +1,21 @@
+{
+ "kind": "mlp",
+ "seed": 2048,
+ "epochs": 14,
+ "parameter_count": 11953,
+ "validation": {
+  "threshold": 2.5833184719085693,
+  "near": 0.5618081648558345,
+  "far": 0.14299251399132146,
+  "weak": 0.03586888324818024,
+  "selection": 0.21555933748450737,
+  "order": 0.9294285714285714,
+  "epoch": 4,
+  "seconds": 2.66,
+  "loss": 1.5624339710582387
+ },
+ "traffic_floor": 0.7294394969940186,
+ "traffic_high": 2.5833184719085693,
+ "sha256": "310cdc528ff1f8e8ff5449837d59667c63da4bd1abfd6c2ee8d12d9cd9773b8e",
+ "dataset_sha256": "3431b696161d3f3ae1221c32573ff2f739bfdab6d69f4302eea1be3de113d5ef"
+}

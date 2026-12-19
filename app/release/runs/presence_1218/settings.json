@@ -1,0 +1,43 @@
+{
+ "candidate": {
+  "alpha": 0.75,
+  "threshold": 11.442749572753906,
+  "consecutive": 1,
+  "activated": 0,
+  "real_peak": 3.3382787704467773,
+  "controls": 13,
+  "weak": 52,
+  "equal": 192,
+  "lost": [
+   0,
+   0
+  ],
+  "gross": [
+   63,
+   203
+  ]
+ },
+ "sensitive": {
+  "alpha": 0.5,
+  "threshold": 6.506052566528321,
+  "consecutive": 1,
+  "activated": 8,
+  "real_peak": 3.2944366931915283,
+  "controls": 22,
+  "weak": 68,
+  "equal": 201,
+  "lost": [
+   3,
+   6
+  ],
+  "gross": [
+   87,
+   221
+  ]
+ },
+ "base": {
+  "controls": 13,
+  "weak": 48,
+  "equal": 188
+ }
+}

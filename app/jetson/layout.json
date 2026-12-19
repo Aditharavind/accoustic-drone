@@ -1,0 +1,38 @@
+{
+  "facing_deg": 0.0,
+  "arrays": {
+    "C9": {
+      "ip": "192.168.0.9",
+      "x_m": -0.47,
+      "forward_m": -0.29,
+      "height_m": 1.47,
+      "tilt_deg": 0.0,
+      "yaw_deg": 238.0,
+      "yaw_trim_deg": 0.0,
+      "enabled": true
+    },
+    "A8": {
+      "ip": "192.168.0.8",
+      "x_m": 0.0,
+      "forward_m": 0.55,
+      "height_m": 1.44,
+      "tilt_deg": 0.0,
+      "yaw_deg": 0.0,
+      "yaw_trim_deg": 0.0,
+      "enabled": true
+    },
+    "B2": {
+      "ip": "192.168.0.2",
+      "x_m": 0.5,
+      "forward_m": -0.23,
+      "height_m": 1.47,
+      "tilt_deg": 0.0,
+      "yaw_deg": 115.0,
+      "yaw_trim_deg": 0.0,
+      "enabled": true
+    }
+  },
+  "temp_c": 32.0,
+  "humidity_pct": 60.0,
+  "mode": "node360"
+}

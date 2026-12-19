@@ -1,0 +1,45 @@
+"""Hands-off smoke test using the bundled synthetic machinery and rotor scene."""
+import sys, time
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from presence_client import SERVER, BOARDS, DEMO, ANGLE_DEMO, Session
+
+def test():
+    print("Loading the local ensemble. No microphone or internet connection is needed.",flush=True)
+    session=Session(SERVER,dict.fromkeys(BOARDS),DEMO)
+    t0=time.monotonic()
+    rows=list(session.rows())
+    hits=[r['t_s'] for r in rows if r['drone_present'] is True]
+    if any(r.get('hybrid_status')!='READY' or r.get('fusion_score') is None or r.get('whine_score') is None or r.get('preset')!='SkyEar 8 Hybrid' for r in rows):
+        raise RuntimeError('Whine model missing or unable to score the supplied recording')
+    print("PASS  | Hybrid fusion and whine score available on every rotor-demo window")
+    if len(rows)!=45 or any(r['state']!='OK' for r in rows):
+        raise RuntimeError(f"Incomplete test, got {len(rows)} decisions")
+    if not hits or not 6 <= hits[0] <= 16 or rows[-1]['drone_present'] is not False:
+        raise RuntimeError("Unexpected result on the supplied test")
+    print("PASS  | 45 decisions | first detection at %.1f s | final alert cleared | %.1f s processing" %
+          (hits[0],time.monotonic()-t0),flush=True)
+    print("Checking the full 3 x 128 channel direction path...",flush=True)
+    test_rows=list(Session(SERVER,dict.fromkeys(BOARDS),ANGLE_DEMO,temperature=45.).rows())
+    if not all(r.get("temperature_c")==45. and 357<r["sound_speed_m_s"]<358 for r in test_rows):
+        raise RuntimeError("Temperature application failed")
+    print("PASS  | Manual 45 C setting applied to the angle test")
+    angles=[r for r in test_rows if r["spatial_valid"]]
+    if len(angles)<16 or any(abs(r["azimuth_deg"]-60)>2 or abs(r["elevation_deg"]-20)>2 for r in angles):
+        raise RuntimeError("Angle check failed. Verify the full folder was extracted.")
+    if not all(r["dsp_status"] in ("CLEAR","POSSIBLE") for r in angles):
+        raise RuntimeError("Original DSP could not start. Verify included profiles.")
+    print("PASS  | Synthetic plane wave at az 60 degrees, el +20 degrees | %d readings" % len(angles))
+    reference=list(Session(SERVER,dict.fromkeys(BOARDS),DEMO,preset="SkyEar 8").rows())
+    if [r['drone_present'] for r in reference]!=[r['baseline_present'] for r in rows]:
+        raise RuntimeError("Baseline parity failure")
+    if any(r['baseline_present'] and not r['drone_present'] for r in rows):
+        raise RuntimeError("Hybrid lost a baseline alert")
+    print("PASS  | Reference decisions preserved")
+    traffic=list(Session(SERVER,dict.fromkeys(BOARDS),DEMO,preset="SkyEar 8 Traffic").rows())
+    assert len(traffic)==45 and all(r['preset']=="SkyEar 8 Traffic" and r['hybrid_status']=='READY' for r in traffic)
+    assert any(r["drone_present"] for r in traffic) and not traffic[-1]["drone_present"]
+    print("PASS  | Offline traffic preset")
+    print("Software checks only. Verify physical orientation, range and processing time on site.")
+
+if __name__=="__main__":test()

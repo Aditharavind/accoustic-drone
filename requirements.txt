@@ -1,0 +1,6 @@
+torch>=2.6
+numpy>=2.0
+scipy>=1.13
+matplotlib>=3.9
+gradio==6.33.1
+scikit-learn==1.9.1

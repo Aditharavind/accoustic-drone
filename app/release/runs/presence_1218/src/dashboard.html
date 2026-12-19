@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyEar 360 · Acoustic monitor</title>
+<style>
+:root{color-scheme:dark;--ink:#e7f3f4;--muted:#99aebb;--line:#253c49;--panel:#0f202c;--ok:#60e0be;--alert:#ff886f;--warm:#efc078;--accent:var(--warm)}
+*{box-sizing:border-box}body{margin:0;background:#08141e;color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{width:min(1060px,93%);margin:auto;padding:28px 0}header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{margin:0 0 26px}strong{font-weight:650}header strong{font-size:22px;letter-spacing:-.8px;display:flex;align-items:center;gap:10px}
+svg{color:var(--ok)}.muted,small,footer{color:var(--muted)}small{font-size:13px}
+.mono,.tag,time,.eyebrow{font:13px/1.6 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.eyebrow{font-size:12px;letter-spacing:1.8px;text-transform:uppercase;color:var(--muted)}
+.tag{border:1px solid currentColor;padding:4px 11px;border-radius:25px;color:var(--warm)}
+main[data-mode="alarm"]{--accent:var(--alert)}main[data-mode="quiet"]{--accent:var(--ok)}
+article,section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px}
+article{border-top:3px solid var(--accent);background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--accent) 8%,transparent),transparent 70%),var(--panel);padding:28px 30px}
+h1{margin:18px 0 3px;color:var(--accent);font-size:clamp(30px,5vw,54px);line-height:1.16;letter-spacing:-.045em}
+h2{font-size:17px;margin:0 0 18px;font-weight:600}p{margin:0}.history{margin-top:28px}
+#plot{display:grid;grid-template-columns:repeat(120,1fr);gap:min(2px,.2vw);height:34px;margin:12px 0 8px}
+#plot i{background:#304653;border-radius:2px}#plot .alert{background:var(--alert)}#plot .quiet{background:var(--ok)}
+#plot .empty{background:#192e3c}.legend{font-size:12px}.legend span{margin-left:11px}
+.grid{display:grid;gap:16px;grid-template-columns:1.7fr 1fr;margin:16px 0}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}th{font-weight:400;color:var(--muted);padding:0 0 10px}
+td{border-top:1px solid var(--line);padding:12px 0}td:not(:first-child),th:not(:first-child){text-align:right}
+td:nth-child(2){color:var(--warm)}.good{color:var(--ok)!important}
+.stats{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;border-top:1px solid var(--line);padding-top:15px;margin:10px 0 0}
+.stats b{display:block;font-size:20px;font-weight:550}.events{padding:0;margin:8px 0;list-style:none}
+.events li{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:8px}
+footer{font-size:13px;margin:17px 1px}#reason{max-width:720px}
+@media(max-width:760px){main{padding:16px 0}.grid{grid-template-columns:1fr}header{margin:0 0 16px}article,section{padding:18px}header strong{font-size:19px}td,th{font-size:12px}.legend span{margin:0 7px 0 0}}
+</style></head>
+<body><main id="app"><header><strong><svg width="35" height="31" viewBox="0 0 35 31" fill="none" stroke="currentColor" stroke-width="3.7" stroke-linecap="round"><path d="M3 13v5m7-10v15M17 3v25M24 8v15m7-10v5"/></svg>SkyEar 360</strong>
+<span class="eyebrow">Acoustic monitor</span><div class="mono muted" id="link">Connecting</div></header>
+<article aria-live="polite"><div class="row"><div class="eyebrow">Drone presence</div><span id="health" class="tag">Checking</span></div>
+<h1 id="title">Signal unavailable</h1><p id="reason" class="muted">Checking receiver status…</p>
+<div class="history"><div class="row"><span class="eyebrow">Last 60 seconds</span><div class="legend muted">
+<span style="color:var(--alert)">● Detected</span><span style="color:var(--ok)">● No alert</span><span>● Unavailable</span></div></div>
+<div id="plot" aria-label="Recent decisions"></div><div class="row"><small>60 s ago</small><small>Now</small></div></div></article>
+<div class="grid"><section><h2>Microphone arrays</h2>
+<table><thead><tr><th>Board</th><th>Signal</th><th>Packet age</th><th>Gaps</th><th>Clipping</th></tr></thead><tbody id="boards"></tbody></table>
+<div class="stats"><div><small>Arrays in use</small><b id="used">—</b></div><div><small>Processing p95</small><b id="latency">—</b></div><div><small>Late decisions</small><b id="late">—</b></div></div></section>
+<section><div class="row"><h2>Detection starts</h2><h2 id="alarms">—</h2></div><p class="muted" id="empty"></p><ul class="events" id="events"></ul><small>Current session · local time</small></section></div>
+<footer><span id="profile">SkyEar · server</span><span>Field trial · A quiet result can miss faint drones.</span></footer>
+</main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id),put=(id,text)=>el(id).textContent=text;
+const cell=(tag,text,cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n};
+const units=(v,u)=>v==null?'—':v+u;
+let expiry=0,pending=false;
+function draw(data){
+ const d=data?.alive?data:null, v=d?.drone_present??null, warn=d?.state==='DEGRADED';
+ el('app').dataset.mode=v===true?'alarm':v===false&&!warn?'quiet':'unavailable';
+ put('link',d?'Server online  ·  '+new Date(d.utc).toLocaleTimeString():'Server unavailable');
+ put('title',v===null?'Signal unavailable':v?'Drone detected':'No drone detected');
+ put('health',!d?'Disconnected':v===null?'No usable audio':warn?'Degraded':'Receiving');
+ el('health').classList.toggle('good',d?.state==='OK');
+ put('reason',!d?'Waiting for a fresh update from the server.':v===null?
+ (d.reason==='Processing deadline missed'?'Processing ran late. The previous result has been cleared.':'Waiting for two seconds of usable audio. Check power, cable and packet routing.'):
+ warn?'Audio coverage is reduced. Check each array before relying on this decision.':
+ v?'Acoustic evidence crossed the alert threshold. Verify the sound source.':'Monitoring all three arrays. Decisions update twice per second.');
+ const h=(d?.history||[]).slice(-120);
+ el('plot').replaceChildren(...Array.from({length:120},(_,i)=>{const j=i+h.length-120;return cell('i','',j<0?'empty':h[j]===null?'':h[j]?'alert':'quiet')}));
+ el('boards').replaceChildren(...['A8','B2','C9'].map(k=>{
+   const b=d?.boards?.[k]||{},tr=document.createElement('tr');
+   tr.append(cell('td',k,'mono'),cell('td',b.status||'—',b.status==='OK'?'mono good':'mono'),cell('td',units(b.age_ms,' ms')),cell('td',units(b.gap_pct,'%')),cell('td',units(b.clip_pct,'%')));return tr
+ }));
+ put('used',d?d.arrays_used+' / 3':'—');put('latency',units(d?.p95_ms,' ms'));put('late',d?.missed??'—');
+ put('alarms',d?.alarms??'—');put('empty',!d?'History unavailable':d.alarms?'':'No alerts recorded this session.');
+ el('events').replaceChildren(...(d?.events||[]).slice(0,5).map(t=>{const item=cell('li','Detection');item.append(cell('time',new Date(t).toLocaleTimeString()));return item}));
+ put('profile',d?'Profile · '+d.profile+'   /   2 s window':'SkyEar · server');
+}
+async function refresh(){
+ if(pending)return;
+ pending=true;const cancel=new AbortController(),start=performance.now(),timeout=setTimeout(()=>cancel.abort(),900);
+ try{
+  const res=await fetch('/api/status',{signal:cancel.signal,cache:'no-store'});
+  if(!res.ok)throw Error();
+  const data=await res.json();expiry=start+1500-(data.age_s||0)*1000;
+  draw(performance.now()<expiry?data:null);
+ }catch(e){expiry=0;draw(null)}finally{clearTimeout(timeout);pending=false}
+}
+setInterval(()=>{if(expiry&&performance.now()>=expiry){expiry=0;draw(null)}},100);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(performance.now()>=expiry)draw(null);refresh()}});
+refresh();setInterval(refresh,500);
+</script></body></html>

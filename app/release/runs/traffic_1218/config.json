@@ -1,0 +1,75 @@
+{
+  "cnn": "runs/c2p_syn_s0/model.pt",
+  "cnn_sha256": "47bd1b47c3b052aa999a3e4b5fa9594d3a40bb4b39fad4c5c5650f1e2468b76e",
+  "forest": "runs/supervisor/diverse_day7.npz",
+  "forest_sha256": "de177fc85e484c87cbadf67ed5a28b0622e94147358a650066ea60425da573a8",
+  "threshold": -1.2272407171027675,
+  "alpha": 0.25,
+  "calibration": [
+    "20261204_line__background__0001_bg_frontyard_170921",
+    "20261205_line__background__0003_bg_frontyard_174410"
+  ],
+  "fold": "day7",
+  "purpose": "binary acoustic presence",
+  "version": 1,
+  "auxiliary": "runs/any_drone/any.npz",
+  "auxiliary_sha256": "eea6fd4f7c2a7d19a2b057d1a442701137d8957448988a0bb60025f9b6b6b6db",
+  "calibration_check_q995": -1.2272278070800289,
+  "networks": [
+    {
+      "seed": 9051,
+      "width": 160,
+      "physics_weight": 0.35,
+      "selected": {
+        "epoch": 5,
+        "validation_auc": 0.7696296874999999,
+        "far_tpr": 0.0775,
+        "near_tpr": 0.445,
+        "order_fraction": 0.90125,
+        "score": 0.41162039062499994
+      },
+      "path": "runs/traffic_1218/head_9051.pt",
+      "sha256": "18bdd1f137ba1cd202b0dcedf37e198ab921699017fcd7fb517402cc2ed97dda"
+    },
+    {
+      "seed": 9052,
+      "width": 224,
+      "physics_weight": 0.65,
+      "selected": {
+        "epoch": 18,
+        "validation_auc": 0.7811375,
+        "far_tpr": 0.08875,
+        "near_tpr": 0.53125,
+        "order_fraction": 0.90625,
+        "score": 0.44171062499999997
+      },
+      "path": "runs/traffic_1218/head_9052.pt",
+      "sha256": "f78ad49f54b2662a96896fee96c9bc4cec4fa8da09b3db5ab004bf0432e894af"
+    },
+    {
+      "seed": 9053,
+      "width": 128,
+      "physics_weight": 0.95,
+      "selected": {
+        "epoch": 5,
+        "validation_auc": 0.77356328125,
+        "far_tpr": 0.0825,
+        "near_tpr": 0.52125,
+        "order_fraction": 0.92375,
+        "score": 0.43405964843749995
+      },
+      "path": "runs/traffic_1218/head_9053.pt",
+      "sha256": "a754846ee3b8ab6c3f74bc55cbbd58172833e99c124c913204064555cb3168c2"
+    }
+  ],
+  "neural_floor": 1.79923255443573,
+  "neural_scale": 2.0066527187824246,
+  "traffic_floor": 0.9294648468494416,
+  "traffic_high": 2.6227871561050398,
+  "vehicle_validation": {
+    "groups": 800,
+    "control_hits": 16,
+    "far_hits": 75,
+    "near_hits": 422
+  }
+}

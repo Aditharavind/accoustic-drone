@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "mode": "monitor",
+  "epoch": 17,
+  "threshold": 0.9690619111061096,
+  "sha256": "eafba07543717bf0ca033980ffa4daca99bffedc5d4f0061a04dd238ea8a81d1",
+  "params": 20081,
+  "seed": 9121903,
+  "feature_sha256": "e880e159783101ad374a6c5fb5c1ec8e7d2ce77088b15c98810aa237fd472b46",
+  "net_sha256": "f8cfed780f06616f9ef741dc6055797b421f84ba8d13719a6c238ea8f63b3dd8"
+}

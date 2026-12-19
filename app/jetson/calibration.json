@@ -1,0 +1,13 @@
+{
+ "geometry_scale": 3.0,
+ "rot90": 0,
+ "mirror": false,
+ "note": "Microphone layout of the plates: LS9216 layout x3.00 (measured 2026-11-16 with a steel ruler on the board, photo check 126/128 mics within 3 mm; was 2.90), no rotation/mirror. NO drone data - the drone classifier is trained from your own recordings.",
+ "signature": {
+  "harm_level_db": 90.75899555849551,
+  "ref_range": 13.0,
+  "source": "measured 2026-11-21 12:15",
+  "n_frames": 81,
+  "spread_db": 1.5853922186052856
+ }
+}
