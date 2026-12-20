@@ -41,8 +41,8 @@ def main():
             assert not z.testzip()
             assert len(z.namelist())==len(set(k.lower() for k in z.namelist()))
             assert z.read('SkyEar360/SkyEar360.bat').startswith(b'@echo off')
-            for name in ('hybrid.json','field.json','array_layout.py','field_model.py'):
-                assert 'SkyEar360/'+name in z.namelist()
+            for member in ('hybrid.json','field.json','array_layout.py','field_model.py'):
+                assert 'SkyEar360/'+member in z.namelist()
     else:
         assert (rt/'python/bin/python3').exists()
         (rt/'arch').write_text(mode+'\n')
@@ -68,6 +68,6 @@ def main():
         subprocess.run(['gzip','-t',part],check=True)
     part.replace(target)
     line=digest(target)+'  '+target.name+'\n'
-    target.with_name(name+'.sha256').write_bytes(line.encode('ascii'))
+    target.with_name(target.name+'.sha256').write_bytes(line.encode('ascii'))
     print(line.strip())
 if __name__=='__main__':main()
