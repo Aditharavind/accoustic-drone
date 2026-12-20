@@ -7,14 +7,22 @@ def export(folder,field=False):
     folder.mkdir(parents=True,exist_ok=True)
     checks=[]
     if field:
-        from train_field import read
+        from train_field import read,OUT
         splits=dict(train=1200,val=320,generator=240,range400=240)
+        if (OUT/'confirm').exists():
+            splits.update(confirm_generator=120,confirm_range400=120)
         keys={'seed','start','temperature','rh','path_m','levels','fixed_source'}
     else:
         splits=dict(train=1200,val=400,test=480)
         keys={'kind','start','temperature','count','seed','levels'}
     for key,n in splits.items():
-        pairs=read(key) if field else rows(key)
+        if key.startswith('confirm_'):
+            pairs=[]
+            for path in sorted((OUT/'confirm').glob(key.removeprefix('confirm_')+'_*.npz')):
+                with np.load(path,allow_pickle=False) as f:
+                    pairs.append((f['z'],json.loads(str(f['meta']))))
+        else:
+            pairs=read(key) if field else rows(key)
         assert len(pairs)==n
         z=np.zeros((len(pairs),3,11,21),dtype=np.float64)
         for i,(observations,m) in enumerate(pairs):

@@ -68,10 +68,10 @@ The two exporters write training features under `runs/sky8v2/export/` and `runs/
 After restoring and fitting Hybrid above, add the new sequence feature tables and fit the 100-tree classifier. The commands below run from `training/` and use the same Python environment.
 
 ```bash
-python restore_features.py field400
+python restore_features.py field400 --revision b113fcb35fd5efce9254a83353fed721bbbd852b
 bash run.sh field
 ```
 
-The outputs are `runs/sky8v2/field400/field.json` and `metrics.json`. The private recording comparison is omitted when local recording scores are unavailable. To regenerate the added examples on the original Linux training host, use `bash run.sh field-scenes` with the source caches required by `generate_hybrid.py`, all three R001 channel caches and the public drone clips. The shared dataset only contains extracted features. Use `python runs/sky8v2/export_sequences.py --field` after sourcing `runs/sky8v2/env.sh` to export.
+The first stage creates `runs/sky8v2/field400/field.json` and `metrics.json` for the tree-only experiment. The blend stage creates `blended_field.json` and `blend.json`. The packaged `app/field.json` is the blended file. A fresh restore and refit on Deeptech reproduced its SHA-256 digest exactly. The private recording comparison is omitted when local recording scores are unavailable. To regenerate the added examples on the original Linux training host, use `bash run.sh field-scenes` with the source caches required by `generate_hybrid.py`, all three R001 channel caches and the public drone clips. For the additional confirmation groups, run `python runs/sky8v2/field_scenes.py --confirm` after sourcing the training environment. The shared dataset only contains extracted features. Use `python runs/sky8v2/export_sequences.py --field` after sourcing `runs/sky8v2/env.sh` to export.
 
 For a labeled v8.3.0 live run, use `python score_field_log.py /path/to/live_skyear8_run.jsonl`. Each new mark starts a separate interval. Exclude unknown scenes and the first two seconds after each mark to reduce overlap with the previous scene. Compare only healthy rows with both scores available. Count active windows as correlated observations. A flight can already be in progress when marked.

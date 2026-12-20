@@ -37,7 +37,13 @@ def restore(folder,kind):
                   else dict(train=1200,val=320,generator=240,range400=240))
         dest.mkdir(exist_ok=True)
         sizes={}
+        if kind=='field400' and (folder/kind/'confirm_generator.npz').exists():
+            expected.update(confirm_generator=120,confirm_range400=120)
         for key in expected:
+            confirm=key.startswith('confirm_')
+            target=dest/'confirm' if confirm else dest
+            target.mkdir(exist_ok=True)
+            stem=key.removeprefix('confirm_')
             with np.load(folder/kind/(key+'.npz'),allow_pickle=False) as f:
                 info=json.loads(str(f['meta']))
                 sizes[key]=len(info)
@@ -45,9 +51,9 @@ def restore(folder,kind):
                 for i,m in enumerate(info):
                     arr=z[i,:,:11 if m['start'] else 7]
                     assert arr.shape[-1]==21 and np.isfinite(arr).all()
-                    np.savez(dest/f'{key}_{i:04}.npz',meta=json.dumps(m),z=arr)
+                    np.savez(target/f'{stem}_{i+240 if confirm else i:04}.npz',meta=json.dumps(m),z=arr)
         assert sizes==expected
-        (dest/'complete.json').write_text(json.dumps(sizes))
+        (dest/'complete.json').write_text(json.dumps({k:v for k,v in sizes.items() if not k.startswith('confirm_')}))
         return
     source=json.loads((folder/kind/'manifest.json').read_text())
     for name,s in source.items():

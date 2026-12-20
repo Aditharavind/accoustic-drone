@@ -1,5 +1,7 @@
 # How the detector decides
 
+The [v8.3.0 Field extension](FIELD_TRIAL.md) adds configurable orientation, a second fusion model and paired decision logging to the original architecture below.
+
 The app opens an input stream on the local machine and launches a Python worker from its own package. A local pipe carries packet batches and manual temperature changes. The worker verifies the reference model manifest before loading its components. The only live audio endpoints needed are the three plates. All 384 microphones are available to the direction estimators, while the presence classifier uses each plate mean and eight microphone channels from that plate.
 
 ```mermaid

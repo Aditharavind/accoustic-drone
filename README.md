@@ -1,8 +1,8 @@
-# SkyEar 8 Hybrid
+# SkyEar 8.3 · Hybrid and Field
 
 Acoustic detection of one or more drones with three 128-microphone plates. The display reports drone presence, audio health and the direction of the dominant harmonic sound. It does not identify a drone type, estimate how many are present or measure range.
 
-**This is a supervised field-trial build.** Quiet flights can be missed and traffic and music can cause false alerts. Reliable 500 m detection has not been demonstrated.
+**This is a supervised field-trial build.** Quiet flights can be missed and traffic and music can cause false alerts. Reliable 400 m detection has not been demonstrated.
 
 [Full architecture and data generation](#end-to-end-architecture) · [Measured results](#measurements) · [Reproduction](#reproduce-the-work)
 
@@ -12,22 +12,28 @@ Each archive includes the model weights, CPU runtime, browser UI, temperature co
 
 | Device | Package | Start |
 | --- | --- | --- |
-| Windows x64 | [Windows ZIP](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.2.0/SkyEar8_Hybrid_Windows_x64.zip) | Extract All, run `Check_model.bat`, then `SkyEar360.bat` |
-| Ubuntu x86-64 | [Ubuntu archive](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.2.0/SkyEar8_Hybrid_Ubuntu_x86_64.tar.gz) | Extract, run `bash check_model.sh`, then `bash run_ui.sh` |
-| Jetson ARM64 | [Jetson archive](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.2.0/SkyEar8_Hybrid_Jetson_ARM64.tar.gz) | Same Linux commands. CPU inference, intended for Ubuntu 22.04 or newer. Verify on-device speed. |
+| Windows x64 | [Windows ZIP](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.3.0/SkyEar8_Hybrid_Windows_x64.zip) | Extract All, run `Check_model.bat`, then `SkyEar360.bat` |
+| Ubuntu x86-64 | [Ubuntu archive](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.3.0/SkyEar8_Hybrid_Ubuntu_x86_64.tar.gz) | Extract, run `bash check_model.sh`, then `bash run_ui.sh` |
+| Jetson ARM64 | [Jetson archive](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.3.0/SkyEar8_Hybrid_Jetson_ARM64.tar.gz) | Same Linux commands. CPU inference, intended for Ubuntu 22.04 or newer. Verify on-device speed. |
 
-[Release and checksums](https://github.com/Aditharavind/accoustic-drone/releases/tag/v8.2.0) · [Windows instructions](app/README_WINDOWS.txt) · [Linux instructions](app/README_LINUX.md) · [Model weights](https://huggingface.co/Aditharavind/SkyEar8) · [Feature dataset](https://huggingface.co/datasets/Aditharavind/skyear360-drone-dataset)
+[Release and checksums](https://github.com/Aditharavind/accoustic-drone/releases/tag/v8.3.0) · [Windows instructions](app/README_WINDOWS.txt) · [Linux instructions](app/README_LINUX.md) · [Model weights](https://huggingface.co/Aditharavind/SkyEar8/tree/main/v8.3.0) · [Feature dataset](https://huggingface.co/datasets/Aditharavind/skyear360-drone-dataset)
+
+## Field trial update
+
+The [new architecture, array setup and matched results](docs/FIELD_TRIAL.md) cover the 6,720 additional sequences, including the fresh generator and simulated 400 m comparisons. Hybrid stays the default. Field logs a paired comparison and can suppress weak alerts. Both models missed many faint examples and still alerted on generator mixtures.
 
 ## First run
 
 1. Open the extracted `SkyEar360` folder. Run the check first. Leave the launcher open. The app uses [a local browser window](http://127.0.0.1:7864). Audio and model inference stay on the device.
 2. In **Replay a sample**, try **Rotor demo** to check presence and **Angle check** to see 060° azimuth and +20° elevation. The rotor demo has reduced channel data and gives no direction. Stop the replay before changing sources.
-3. Connect A8, B2 and C9 to Ethernet and close other receivers. See the platform instructions for static addresses. Choose **Live arrays** and **All active**. Enter the air temperature measured near the array. Use **Apply °C** to update it while live.
-4. Press **Start**. Wait for **LIVE**, **3/3** and **OK**. An unavailable signal means no valid decision. Verify a known direction and a quiet background first. Compare supervised flight passes and matched traffic-only periods. Use **Mark current scene** for verified conditions and distances. Mark uncertain intervals as unknown.
+3. Open **ARRAY LAYOUT**. Enter plate centres in metres and yaw, tilt and roll in degrees. Preview and **Save for next run**. Restart capture after any layout change. Check against a known sound on site.
+4. Connect A8, B2 and C9 to Ethernet and close other receivers. See the platform instructions for static addresses. Choose **Live arrays** and **All active**. Enter the air temperature measured near the array. Use **Apply °C** to update it while live.
+5. Press **Start**. Wait for **LIVE**, **3/3** and **OK**. An unavailable signal means no valid decision. Verify a known direction and a quiet background first. Compare supervised flight passes and matched traffic-only periods. Use **Mark current scene** for verified conditions and distances. Mark uncertain intervals as unknown.
 
 ## Choosing a preset
 
 - **SkyEar 8 Hybrid** is the default. It keeps reference detections and can add a confirmed alert from learned evidence over time. The whine field alone is insufficient to identify a drone.
+- **SkyEar 8 Field** combines the original Hybrid score with a new boosted classifier. It is experimental. Both Field and Hybrid write both decisions to the same local log.
 - **SkyEar 8 Traffic** checks for extra acoustic support on noisy roads. It reduced nuisance alerts in the simulated challenge but also delayed some real signals.
 - **SkyEar 8** is the original eight-network reference used in the December array trials. It remains available for comparison with the same geometry, UI and manual temperature.
 
@@ -47,7 +53,7 @@ On nine archived drone-labelled sessions, all three versions alerted at least on
 
 ## End-to-end architecture
 
-SkyEar 8 Hybrid combines recorded sound, procedural acoustic simulation, an existing detector ensemble and newly trained whine and temporal fusion models. The diagrams below describe the code and data used for the v8.2.0 release. Training and generation run separately from the application. The field application contains the resulting weights and runs locally on CPU.
+SkyEar 8 Hybrid combines recorded sound, procedural acoustic simulation, an existing detector ensemble and newly trained whine and temporal fusion models. The original Hybrid stages below remain in v8.3.0. The [Field extension](docs/FIELD_TRIAL.md) covers the new data and tree-based fusion. Training and generation run separately from the application. The field application contains the resulting weights and runs locally on CPU.
 
 [Data generation](#how-we-generated-the-data) · [Dataset sizes](#dataset-layout-and-splits) · [Training](#how-we-trained-the-models) · [Live inference](#live-detection-and-direction) · [Reproduction](#reproduce-the-work)
 
@@ -191,6 +197,9 @@ flowchart TD
     G --> I
     H --> I
     I --> J["Repeated evidence and preset decision"]
+    I --> N["Field only, 100 trees blended with Hybrid"]
+    N --> J
+    P["Saved plate orientation"] --> K
     F --> J
     A --> K["Full-channel mathematical direction and original DSP"]
     T["Manual air temperature from UI"] --> K
@@ -199,12 +208,13 @@ flowchart TD
     L --> M
 ```
 
-The presence path uses each plate's mean and eight selected microphone channels. The whine branch takes one physical microphone from each available plate. Direction processing can use all 384 microphones and the supplied geometry. Both direction estimators use `c(T) = 331.3 × sqrt(1 + T/273.15)` m/s. Applying a temperature change rebuilds the direction processors and clears stale angle output while they update. The radar indicates the dominant harmonic sound relative to A8. Multiple drone sources can yield a presence alert without separate bearings for each source.
+The presence path uses each plate's mean and eight selected microphone channels. The whine branch takes one physical microphone from each available plate. Direction processing can use all 384 microphones and the supplied geometry. Both direction estimators use `c(T) = 331.3 × sqrt(1 + T/273.15)` m/s. Applying a temperature change rebuilds the direction processors and clears stale angle output while they update. The radar indicates the dominant harmonic sound relative to the saved forward axis. The original DSP review requires factory geometry. Multiple drone sources can yield a presence alert without separate bearings for each source.
 
 | Preset | Runtime decision |
 | --- | --- |
 | SkyEar 8 | Original reference output |
 | SkyEar 8 Hybrid | Keeps reference alerts and can add an alert from two of the last three fusion votes, including the current vote |
+| SkyEar 8 Field | Uses a blended score for extra votes and can suppress a weak reference alert |
 | SkyEar 8 Traffic | Adds the same fusion evidence and can suppress reference alerts with weak recent acoustic support |
 
 Traffic rejection clears the fusion votes. Invalid input and discontinuous timing reset auxiliary history. Health checks expose degraded or unavailable input, and missing decisions remain unknown. A high whine score alone is insufficient for the final presence decision. The fusion score is uncalibrated.
@@ -220,11 +230,12 @@ The desktop launcher starts a worker from its own runtime and sends audio throug
 | Spectral data generation | [generate_v2.py](training/runs/sky8v2/generate_v2.py), [generate_hard.py](training/runs/sky8v2/generate_hard.py), [generate_motor.py](training/runs/sky8v2/generate_motor.py) |
 | Audit and private export | [full_audit.py](training/runs/sky8v2/full_audit.py), [export_features.py](training/runs/sky8v2/export_features.py), [export_sequences.py](training/runs/sky8v2/export_sequences.py) |
 | Whine training | [train_motor.py](training/runs/sky8v2/train_motor.py), [robust_net.py](training/runs/sky8v2/robust_net.py) |
+| Field simulation and calibration | [field_scenes.py](training/runs/sky8v2/field_scenes.py), [train_field.py](training/runs/sky8v2/train_field.py), [blend_field.py](training/runs/sky8v2/blend_field.py) |
 | Sequence generation and fusion training | [generate_hybrid.py](training/runs/sky8v2/generate_hybrid.py), [train_hybrid.py](training/runs/sky8v2/train_hybrid.py), [refine.py](training/runs/sky8v2/refine.py) |
 | Local inference and direction | [presence_worker.py](app/presence_worker.py), [hybrid.py](app/hybrid.py), [math_engine.py](app/math_engine.py), [acoustics.py](app/acoustics.py) |
 | Device packaging and verification | [packaging](packaging), [workflows](.github/workflows), [tests](tests) |
 
-The [detailed architecture](docs/ARCHITECTURE.md) includes evaluation assumptions and the separate 500 m simulation results. The [training guide](training/README.md) gives commands and required source-cache layouts. The [model card](https://huggingface.co/Aditharavind/SkyEar8) identifies the reference used in array trials and the new Hybrid and Traffic presets.
+The [detailed architecture](docs/ARCHITECTURE.md) includes evaluation assumptions and the separate 500 m simulation results. The [training guide](training/README.md) gives commands and required source-cache layouts. The [model card](https://huggingface.co/Aditharavind/SkyEar8/tree/main/v8.3.0) identifies the reference used in array trials and the new Hybrid and Traffic presets.
 
 ## Reproduce the work
 
