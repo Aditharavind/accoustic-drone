@@ -31,11 +31,13 @@ def restore(folder,kind):
         for item in (folder/kind).glob('*.npz'):
             shutil.copy2(item,dest/item.name)
         return
-    if kind=='hybrid':
-        dest=ROOT/'runs/sky8v2/hybrid'
+    if kind in ('hybrid','field400'):
+        dest=ROOT/'runs/sky8v2'/kind
+        expected=(dict(train=1200,val=400,test=480) if kind=='hybrid'
+                  else dict(train=1200,val=320,generator=240,range400=240))
         dest.mkdir(exist_ok=True)
         sizes={}
-        for key in ['train','val','test']:
+        for key in expected:
             with np.load(folder/kind/(key+'.npz'),allow_pickle=False) as f:
                 info=json.loads(str(f['meta']))
                 sizes[key]=len(info)
@@ -44,7 +46,7 @@ def restore(folder,kind):
                     arr=z[i,:,:11 if m['start'] else 7]
                     assert arr.shape[-1]==21 and np.isfinite(arr).all()
                     np.savez(dest/f'{key}_{i:04}.npz',meta=json.dumps(m),z=arr)
-        assert sizes==dict(train=1200,val=400,test=480)
+        assert sizes==expected
         (dest/'complete.json').write_text(json.dumps(sizes))
         return
     source=json.loads((folder/kind/'manifest.json').read_text())
@@ -76,7 +78,7 @@ def restore(folder,kind):
         (dest/'COMPLETE').write_text(json.dumps({k:v for k,v in split.items() if v}))
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('kind',choices=['sky8v2','hybrid','million'])
+    cli.add_argument('kind',choices=['sky8v2','hybrid','field400','million'])
     cli.add_argument('--local',type=Path,help='Use a local copy of the dataset root')
     cli.add_argument('--revision',default='main')
     args=cli.parse_args()

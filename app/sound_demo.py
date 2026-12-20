@@ -3,8 +3,8 @@ import time
 import numpy as np
 from sound_direction import array_geometry, BOARDS
 
-def render(signal, azimuth, elevation, seed=101, pace=False, noise=140., temperature=32.):
-    positions, speed = array_geometry(temperature)
+def render(signal, azimuth, elevation, seed=101, pace=False, noise=140., temperature=32.,layout=None):
+    positions, speed = array_geometry(temperature,layout)
     a, e = np.deg2rad([azimuth, elevation])
     wave = np.array([np.cos(e)*np.cos(a), np.cos(e)*np.sin(a), np.sin(e)])
     offsets = {}
@@ -30,8 +30,8 @@ def render(signal, azimuth, elevation, seed=101, pace=False, noise=140., tempera
             time.sleep(max(0, start+stamp-time.monotonic()))
         yield stamp,0,0,b''
 
-def angle_demo(pace, temperature=32.):
+def angle_demo(pace, temperature=32.,layout=None):
     t = np.arange(12*16000)/16000
     phase = np.cumsum(252+2*np.sin(6*t)+.9*np.sin(13*t))*2*np.pi/16000
     tone = sum(np.sin(k*phase+.23*k*k)/np.sqrt(k) for k in range(1,12))
-    return render(750*tone, 60, 20, pace=pace, temperature=temperature)
+    return render(750*tone, 60, 20, pace=pace, temperature=temperature,layout=layout)

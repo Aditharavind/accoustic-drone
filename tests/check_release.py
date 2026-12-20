@@ -1,4 +1,4 @@
-"""Check the 89 model files against the published HF inventory without extracting."""
+"""Check the model files against the published HF inventory without extracting."""
 import argparse
 import hashlib
 import json

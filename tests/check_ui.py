@@ -31,7 +31,10 @@ try:
             raise ValueError('Missing offline inference controls')
         if 'SkyEar 8 Traffic' not in json.dumps(config, ensure_ascii=False):
             raise ValueError('Missing traffic profile')
-        print('PASS  | Offline local monitor, CPU, Hybrid and Traffic controls', flush=True)
+        for item in ('SkyEar 8 Field','ARRAY LAYOUT','Save for next run','drone + generator'):
+            if item not in json.dumps(config,ensure_ascii=False):
+                raise ValueError('Missing control '+item)
+        print('PASS  | Offline monitor, Field, Hybrid, Traffic, layout and observer controls', flush=True)
         break
     else:
         raise TimeoutError('Local app failed to start in time')

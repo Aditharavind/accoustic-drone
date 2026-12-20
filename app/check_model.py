@@ -26,8 +26,8 @@ def test():
     print("PASS  | Manual 45 C setting applied to the angle test")
     angles=[r for r in test_rows if r["spatial_valid"]]
     if len(angles)<16 or any(abs(r["azimuth_deg"]-60)>2 or abs(r["elevation_deg"]-20)>2 for r in angles):
-        raise RuntimeError("Angle check failed. Verify the full folder was extracted.")
-    if not all(r["dsp_status"] in ("CLEAR","POSSIBLE") for r in angles):
+        raise RuntimeError("Angle check failed. Check the plate headings for ambiguity and try the factory layout.")
+    if not all(r["dsp_status"] in ("CLEAR","POSSIBLE","CUSTOM_LAYOUT") for r in angles):
         raise RuntimeError("Original DSP could not start. Verify included profiles.")
     print("PASS  | Synthetic plane wave at az 60 degrees, el +20 degrees | %d readings" % len(angles))
     reference=list(Session(SERVER,dict.fromkeys(BOARDS),DEMO,preset="SkyEar 8").rows())
@@ -40,6 +40,17 @@ def test():
     assert len(traffic)==45 and all(r['preset']=="SkyEar 8 Traffic" and r['hybrid_status']=='READY' for r in traffic)
     assert any(r["drone_present"] for r in traffic) and not traffic[-1]["drone_present"]
     print("PASS  | Offline traffic preset")
+    trial=list(Session(SERVER,dict.fromkeys(BOARDS),DEMO,preset="SkyEar 8 Field").rows())
+    if len(trial)!=45 or not all(r['preset']=="SkyEar 8 Field" and r['hybrid_status']=="READY"
+             and len(r['fusion_inputs'])==17 and 'original_fusion_score' in r for r in trial):
+        raise RuntimeError('Field model not loaded')
+    if not any(r['drone_present'] for r in trial[10:29]) or trial[-1]['drone_present']:
+        raise RuntimeError('Unexpected Field response on rotor demo')
+    for h,f in zip(rows,trial):
+        expected=(h['drone_present'],f['drone_present'])
+        if any((r['hybrid_present'],r['field_present'])!=expected for r in (h,f)):
+            raise RuntimeError('Live comparison differs from standalone replay')
+    print("PASS  | Field model and matched Hybrid/Field comparison logs")
     print("Software checks only. Verify physical orientation, range and processing time on site.")
 
 if __name__=="__main__":test()

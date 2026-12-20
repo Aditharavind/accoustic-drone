@@ -31,7 +31,7 @@ def point(angle, radius):
     return f'{218+radius*math.sin(a):.1f} {218-radius*math.cos(a):.1f}'
 
 @lru_cache(maxsize=1)
-def dial():
+def dial(headings=(0,115,238)):
     pieces = ['<circle cx="218" cy="218" r="171" fill="#081612" stroke="#557766" stroke-width="1.4"/>']
     for r in (42,85,128,159):
         pieces.append(f'<circle cx="218" cy="218" r="{r}" fill="none" stroke="#254138"/>')
@@ -44,8 +44,9 @@ def dial():
             pieces.append(f'<text x="{x}" y="{y}" dy=".34em" fill="{"#d6ede1" if major else "#93b9a8"}" font-size="{16 if major else 13}" font-weight="600">{angle}°</text>')
         ticks.append(f'M{point(angle,171)} L{point(angle,159 if angle%30==0 else 164 if angle%10==0 else 167)}')
     pieces.append(f'<path d="{" ".join(ticks)}" stroke="#729788" stroke-width="1.5"/>')
-    for board, angle in [('A8',0),('B2',115),('C9',238)]:
-        x,y=point(angle,143).split()
+    for i,(board,angle) in enumerate(zip(('A8','B2','C9'),headings)):
+        close=any(abs((a-angle+180)%360-180)<14 for j,a in enumerate(headings) if i!=j)
+        x,y=point(angle,143-19*i if close else 143).split()
         pieces.append(f'<text x="{x}" y="{y}" dy=".32em" fill="#86b8a1" font-size="13" font-weight="600">{board}</text>')
     return ''.join(pieces)
 
@@ -69,6 +70,12 @@ def degrees(r):
 
 def radar(row):
     r = row or {}
+    import array_layout
+    installation=r.get('array_layout')
+    if not installation:
+        try:installation=array_layout.load()
+        except ValueError:installation=array_layout.factory()
+    headings=tuple(installation[n]['yaw_deg'] for n in array_layout.NAMES)
     az,el = degrees(r)
     valid = az!='—'
     status = r.get('direction_status','UNAVAILABLE') if row else 'IDLE'
@@ -78,7 +85,7 @@ def radar(row):
     label = {'RETUNING':'UPDATING TEMPERATURE','IDLE':'STANDBY','ACQUIRING':'CHECKING ANGLE','NEED_ARRAYS':'NEED 2 CLEAN ARRAYS',
              'AMBIGUOUS':'NO STABLE BEARING','BUSY':'PROCESSOR BUSY','TIMEOUT':'ANGLE EXPIRED',
              'ERROR':'DIRECTION OFFLINE','REDUCED_DEMO':'9-CHANNEL DEMO','DEGRADED':'REDUCED COVERAGE'}.get(status,'NO FRESH SIGNAL')
-    detail='Azimuth starts at A8 and increases clockwise. Elevation is relative to the horizon.'
+    detail='Azimuth starts at the saved forward direction and increases clockwise. Elevation is relative to the horizon.'
     if status=='REDUCED_DEMO':
         detail='Select Angle check to test the full array geometry.'
     if valid:
@@ -86,9 +93,12 @@ def radar(row):
         level = r['elevation_deg']
         matched = r.get('acoustic_agreement')
         label = 'BOTH METHODS AGREE' if matched else 'SOUND DIRECTION'
-        detail = 'Clockwise from A8. The loudest tone may come from another source.'
+        detail = 'Clockwise from the saved forward direction. The loudest tone may come from another source.'
         if matched:
             detail='Both methods agree on pitch and direction. Verify the source.'
+        if r.get('steady_low_bearing'):
+            label='REPEATED LOW BEARING'
+            detail='Check for a generator or another steady source. Bearing may differ from drone direction.'
         beam = '#ffcb79' if matched else '#67ddcf'
         marker = (f'<g transform="rotate({angle:.2f} 218 218)">'
                   '<path d="M218 218 L195 49 A171 171 0 0 1 241 49 Z" fill="var(--beam)" opacity=".13"/>'
@@ -96,7 +106,7 @@ def radar(row):
                   '<circle cx="218" cy="104" r="14" stroke="var(--beam)" stroke-width="1.6" fill="#071916"/>'
                   '<circle cx="218" cy="104" r="7" fill="var(--beam)"/></g>')
     tone = f"{r['tone_hz']:.0f} Hz" if r.get('tone_hz') else '—'
-    dsp = {'POSSIBLE':'Candidate','CLEAR':'No match','NEED_ARRAYS':'Needs 3 arrays',
+    dsp = {'CUSTOM_LAYOUT':'Factory only','POSSIBLE':'Candidate','CLEAR':'No match','NEED_ARRAYS':'Needs 3 arrays',
            'ERROR':'Offline','BUSY':'Busy','TIMEOUT':'Timed out'}.get(r.get('dsp_status'),'—')
     score = f"{r['math_score']:.2f}" if r.get('math_score') is not None else '—'
     temp = r.get("temperature_c")
@@ -113,7 +123,7 @@ def radar(row):
     tick = html.escape(r.get('utc',''),quote=True)
     return f"""<div data-bearing-time="{tick}"><div class="sky-bearing" style="--beam:{beam}">
     <svg class="sky-dial" viewBox="0 0 436 436" role="img" aria-label="Sound azimuth {az}" text-anchor="middle" font-family="monospace">
-    {dial()}{marker}<circle cx="218" cy="218" r="7" fill="#132a21" stroke="#afddc5" stroke-width="2"/>
+    {dial(headings)}{marker}<circle cx="218" cy="218" r="7" fill="#132a21" stroke="#afddc5" stroke-width="2"/>
     <circle cx="218" cy="218" r="2.5" fill="#d9f6e1"/></svg>
     <div class="sky-instruments"><div class="sky-tag">{label}</div>
     <div><div class="sky-overline">AZIMUTH</div><span class="sky-reading" data-az>{az}</span></div>

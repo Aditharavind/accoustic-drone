@@ -8,22 +8,26 @@ from math_engine import EngineConfig, MathematicalDroneEngine
 BASE = Path(__file__).resolve().parent/'jetson'
 BOARDS = ('A8','B2','C9')
 
-def array_geometry(temperature=32.):
+def array_geometry(temperature=32.,installation=None):
     if str(BASE) not in sys.path:
         sys.path.insert(0, str(BASE))
     from line_core import mic_positions, speed_of_sound
     from line_pipeline import load_mic_layout
-    layout = json.loads((BASE/'layout.json').read_text())
+    import array_layout
+    layout=array_layout.geometry(installation or array_layout.factory())
     local, _ = load_mic_layout()
     positions = {}
     for name in BOARDS:
-        xyz = mic_positions(layout, name, local)
-        # Engine convention X forward, Y right. All azimuths relative to the A8 face.
+        roll=np.deg2rad(layout['arrays'][name]['roll_deg'])
+        # Local row vectors, right and up, rotated clockwise when seen from behind.
+        axes=np.array([[np.cos(roll),-np.sin(roll)],[np.sin(roll),np.cos(roll)]])
+        xyz = mic_positions(layout, name, local @ axes)
+        # Engine convention X forward, Y right. All azimuths relative to the configured forward axis.
         positions[name] = (xyz-xyz.mean(0))[:,[1,0,2]]
     return positions, speed_of_sound(temperature)
 
-def make_engine(names, temperature=32.):
-    xyz, speed = array_geometry(temperature)
+def make_engine(names, temperature=32.,layout=None):
+    xyz, speed = array_geometry(temperature,layout)
     return MathematicalDroneEngine(EngineConfig(
         mic_positions=np.vstack([xyz[n] for n in names]), sample_rate=16000,
         frame_samples=4000, array_channels=128*len(names), plate_channels=128,
@@ -34,7 +38,8 @@ def make_engine(names, temperature=32.):
 
 class SoundDirection:
     """Fresh, repeated, multi-plate acoustic evidence. No estimate of distance."""
-    def __init__(self, temperature=32.):
+    def __init__(self, temperature=32., layout=None):
+        self.layout=layout
         self.temperature = temperature
         self.names = ()
         self.end = None
@@ -45,7 +50,7 @@ class SoundDirection:
         if len(names) < 2:
             raise ValueError('Two working arrays are required')
         if names != self.names:
-            self.engine = make_engine(names, self.temperature)
+            self.engine = make_engine(names, self.temperature,self.layout)
             self.names = names
             self.end = None
         if self.end != end - .5:

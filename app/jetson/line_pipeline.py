@@ -49,7 +49,8 @@ class DroneClassifier:
 
 def load_mic_layout():
     import json
-    c = json.load(open(os.path.join(HERE, 'calibration.json'), encoding='utf-8'))
+    with open(os.path.join(HERE, 'calibration.json'), encoding='utf-8') as source:
+        c = json.load(source)
     return dc.local_layout(c['geometry_scale'], c.get('rot90', 0), c.get('mirror', False)), c
 
 

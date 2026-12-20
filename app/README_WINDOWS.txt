@@ -1,5 +1,5 @@
 SkyEar360 | Windows x64 | SkyEar 8 Hybrid | Local CPU edition
-19 December 2026
+Version 8.3.0
 
 1. Copy the whole SkyEar8_Hybrid_Windows_x64.zip to the Windows PC.
    Use Extract All to a short, writable location, for example C:\SkyEar.
@@ -26,7 +26,7 @@ Expect roughly 060 degrees and +20 degrees after warmup. This is a tone
 for checking the radar, so a drone alarm is not required.
 Press Stop and select Live arrays before a real test.
 
-The check also runs the original reference and the stricter Traffic preset.
+The check also runs the reference, Traffic and Field presets.
 
 Reading the instrument
 
@@ -42,9 +42,18 @@ structure, pitch stability and coherence. It is not a probability.
 The radar shows one dominant harmonic sound. Even during a drone alert,
 a generator, vehicle or another sound may be louder than the drone.
 The dot marks bearing only. It gives no distance.
-Azimuth increases clockwise from A8. Elevation is relative to the horizon.
-The expected outward faces are A8 at 0, B2 at 115 and C9 at 238 degrees.
-Confirm the plate order, tilt and rotation with a known sound on site.
+Azimuth increases clockwise from your saved forward axis. Elevation is relative to the horizon.
+The default outward faces are A8 at 0, B2 at 115 and C9 at 238 degrees.
+Open ARRAY LAYOUT and enter each plate centre in metres. Enter yaw
+clockwise from forward, upward tilt and roll in degrees. Preview and
+choose Save for next run, then restart capture. Check with a known sound.
+Custom layouts use the mathematical direction estimator. The original
+DSP requires the factory profile. Spacing cannot measure range because
+plate clocks are independent.
+
+SkyEar 8 Field tests a new classifier with generator interference.
+Use Observer log to mark generator alone and drone + generator separately.
+Even a strong whine may come from a motor.
 An unclear angle, heavy packet loss, processor overload or missing audio
 blanks the marker. Two clean plates are needed for angles, three for
 original DSP review. No orientation is implied by a blank display.
@@ -54,7 +63,7 @@ SkyEar 8 Hybrid
 A sustained whine indicates three successive strong tone scores.
 The combined model also checks changes over time, a traffic filter and
 the original acoustic evidence. Motors and phone music can still cause
-false alerts. Coverage at 500 m has not been demonstrated.
+false alerts. Coverage at 400 m has not been demonstrated.
 
 Enter the measured air temperature at the array before Start. The default
 is 32 C. During live capture, enter a new value and press Apply C. Check
@@ -79,7 +88,7 @@ Live audio
 * Stop capture before closing. SkyEar 8 logs decisions, acoustic evidence, angles and observer labels
   in logs\live_skyear8_*.jsonl and writes no raw microphone files.
 * A quiet result can miss drones. Traffic can cause false alerts. The
-  detection range at 500 metres has not been demonstrated. Keep an observer.
+  detection range at 400 metres has not been demonstrated. Keep an observer.
 
 If startup fails, keep the error message. Check that the archive was extracted
 completely and try a fresh writable folder with a short name. Do not copy the

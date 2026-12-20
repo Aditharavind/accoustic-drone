@@ -9,9 +9,9 @@ from bearing_view import CSS as RADAR_CSS, degrees, radar
 from presence_client import ANGLE_DEMO, PRESET, PRESETS, SERVER, DEMO, Session, validate_route
 
 DEMOS = [DEMO, ANGLE_DEMO]
-LABELS = ["unknown", "background", "car", "bus", "truck", "motorcycle", "scooter", "auto-rickshaw", "phone music", "machinery", "drone", "multi"]
-NOTE = ("SkyEar 8 runs locally. Hybrid adds whine, spectral change and repeated confirmation. It uses fixed thresholds, a traffic filter and "
-        "Kalman smoothing. Angles describe sound relative to A8. The original DSP and math engine can request review without raising an alarm.")
+LABELS = ["unknown", "background", "car", "bus", "truck", "motorcycle", "scooter", "auto-rickshaw", "phone music", "machinery", "generator", "drone + generator", "drone", "multi"]
+NOTE = ("SkyEar 8 runs locally. Hybrid adds whine and spectral change. Field tests a new classifier trained with generator noise. Both use repeated confirmation, traffic filtering and "
+        "Kalman smoothing. Angles describe sound relative to the saved forward axis. The original DSP and math engine can request review without raising an alarm.")
 HEAD = """
 <script>
 (() => {
@@ -87,16 +87,18 @@ def banner(row):
             message = "Replay audio only."
     review = row.get("acoustic_review") and flag is False
     if flag and row.get("check_traffic"):
-        message = "Strong low-angle sound. Check for traffic as well as drones."
+        message = "Strong low-angle sound. Check for engines or generators."
     if review:
         title = "POSSIBLE DRONE · REVIEW"
         message = "Acoustic checks agree. No SkyEar alarm. Verify the source."
     if row.get("hybrid_suppressed"):
-        message = "Traffic filter active. Check visually for quiet drones."
+        message = "Noise filter active. Check visually for quiet drones."
     if row.get("additional_detection"):
-        message = "Hybrid confirmation. Check the sound source."
+        message = "Additional model alert. Check the sound source."
     elif row.get("hybrid_status") == "ERROR":
         message = "SkyEar 8 only. Hybrid offline. " + message
+    if row.get('steady_low_bearing'):
+        message="Repeated low bearing. Verify the source before using this direction."
     if row["state"]=="DEGRADED":
         message = "Reduced coverage · " + message
     detail = f'{mode} · {row["arrays_used"]}/3 arrays · {row["state"]} · {message}'

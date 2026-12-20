@@ -709,6 +709,7 @@ GPU_PY = PY
 HAS_GPU = False
 PRESET_NOTE = {
     pp.PRESET: pp.NOTE,
+    "SkyEar 8 Field": "Trial preset trained on motor noise and weak signals. Can suppress weak alerts. Mark verified flight distances.",
     "SkyEar 8": "Original tested ensemble. Extra hybrid scoring is off.",
     "SkyEar 8 Traffic": "Stricter filtering for noisy roads. It may delay or miss a real flight.",
     "v5": "latest (Dec 17 field data): most sensitive, 2 false alarms on the Dec 17 generator background",
@@ -1812,7 +1813,7 @@ def presence_marker(label, distance):
     if label not in pp.LABELS:
         raise gr.Error("Choose an observer label.")
     metres = None
-    if label in ("drone", "multi") and distance:
+    if label in ("drone", "multi", "drone + generator") and distance:
         if not math.isfinite(distance) or not 0 < distance <= 65535:
             raise gr.Error("Enter a positive measured distance or leave it blank.")
         metres = round(distance, 1)
@@ -2147,7 +2148,7 @@ def build():
                 with gr.Column(scale=3,elem_id="sky-instrument-column"):
                     with gr.Column(elem_classes=["sk-panel", "sk-plot-wrap"]):
                         acoustic_title = gr.HTML(panel_head("ACOUSTIC SPECTROGRAM & WATERFALL (128-MIC ARRAY)"), visible=False)
-                        timeline_title = gr.HTML(panel_head("SOUND DIRECTION  ·  0° AT A8"))
+                        timeline_title = gr.HTML(panel_head("SOUND DIRECTION  ·  0° FORWARD"))
                         wf3 = gr.Plot(show_label=False, container=False, visible=False)
                         chips3 = gr.HTML(pp.timeline([]))
                         arr3 = gr.HTML(array_status_html(None))
@@ -2162,11 +2163,11 @@ def build():
 
                     with gr.Column(elem_classes="sk-panel") as ensemble_controls:
                         gr.HTML(panel_head("FIELD TEST · SKYEAR", "Local CPU inference · no server required"))
-                        gr.HTML('<div class="sk8-info">Audio stays on this device. Hybrid checks propeller tones and spectral changes. Traffic mode is stricter and can delay flight alerts.</div>')
+                        gr.HTML('<div class="sk8-info">Audio stays on this device. Field tests a new model for motor noise and faint signals. Traffic can delay alerts.</div>')
                         with gr.Row(equal_height=True):
                             air3 = gr.Number(value=32,precision=1,minimum=-10,maximum=55,label="Air temperature (°C)",elem_id="air-temperature",min_width=130)
                             apply_air = gr.Button("Apply °C",elem_id="apply-air",min_width=95,scale=0)
-                        air_note = gr.Markdown("Enter the measured temperature before Start. Use Apply °C to change it while live.")
+                        air_note = gr.Markdown("Set plate angles in **Array layout** before Start. Use Apply °C to change temperature while live.")
                         apply_air.click(set_temperature,air3,air_note,queue=False,show_progress="hidden")
                         gr.HTML(panel_head("OBSERVER LOG", "Mark the scene when it changes. Labels never affect the alarm."))
                         with gr.Row():
@@ -2175,7 +2176,7 @@ def build():
                         mark = gr.Button("Mark current scene")
                         marked = gr.Markdown("Choose unknown for unconfirmed intervals.")
                         mark.click(presence_marker, [observed, distance], marked, queue=False)
-                        gr.HTML('<div class="sk8-info">Verify alerts by observation. Traffic can trigger an alert, and quiet drones can be missed. A 500 m detection range has not been validated.</div>')
+                        gr.HTML('<div class="sk8-info">Verify alerts by observation. Traffic can trigger an alert, and quiet drones can be missed. Detection at 400 m is unverified.</div>')
                     with gr.Column(elem_classes="sk-panel",visible=False) as sensitivity:
                         gr.HTML(panel_head("SENSITIVITY", "Applies instantly. Lower = catches more, more false alarms"))
                         nov3 = gr.Slider(
@@ -2287,6 +2288,9 @@ def build():
             gpt3.change(gpt_toggle, [gpt3, gptkey3], gptbox3)
             gptkey3.change(lambda k: (GPT.set_key(k or ""), gpt_html())[1], gptkey3, gptbox3)
             gr.Timer(1.0).tick(gpt_html, None, gptbox3)
+
+        import array_layout
+        array_layout.editor(gr)
 
         with gr.Tab("TEST RECORDING"):
             with gr.Column(elem_classes="sk-panel"):

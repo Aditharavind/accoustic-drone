@@ -56,4 +56,36 @@ class TestFusion(unittest.TestCase):
             expected=e|(b&((s>0.) if traffic else True))
             live=[frame(f,r[0],r[4],bool(r[3]),bool(r[2]))['drone_present'] for r in z[0]]
             np.testing.assert_array_equal(live,expected[0])
+
+class FieldVoting(unittest.TestCase):
+    def test_parallel_votes_with_veto_and_signal_loss(self):
+        from field_model import FieldModel
+        from blend_field import values
+        import json
+        cfg=json.loads((BASE/'app/hybrid.json').read_text())
+        forest=FieldModel(BASE/'app')
+        rng=np.random.default_rng(552)
+        n=400
+        valid=rng.random(n)>.08
+        veto=rng.random(n)<.14
+        ok=valid&~veto
+        base=(rng.random(n)<.28)&ok
+        linear=rng.uniform(-5,6,n)
+        tree=rng.uniform(-4,5,n)
+        gated,votes=values(tuple(a[None] for a in (ok,base,linear,tree,base,base)),forest.weight)
+        y=((gated>forest.floor)|(votes>forest.threshold))[0]
+        for use_field in (False,True):
+            f=machine()
+            f.use_field=use_field
+            f.config=cfg
+            f.field=forest
+            for i in range(n):
+                with patch.object(forest,'score',return_value=float(tree[i])):
+                    r=frame(f,i*.5,float(linear[i]),bool(base[i]),bool(veto[i]),bool(valid[i]))
+                if not valid[i]:
+                    self.assertNotIn('field_present',r)
+                    continue
+                self.assertEqual(y[i],r['field_present'])
+                self.assertEqual(r['drone_present'],r['field_present' if use_field else 'hybrid_present'])
+
 if __name__=='__main__':unittest.main()

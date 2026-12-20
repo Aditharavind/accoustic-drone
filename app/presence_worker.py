@@ -89,19 +89,19 @@ def packets(source, real_time):
 
 
 class WhineChannel:
-    """Auxiliary evidence is independent of all presence and review decisions."""
-    def __init__(self, enabled, detector, traffic=False):
+    """Auxiliary scores and temporal voting for a selected presence preset."""
+    def __init__(self, enabled, detector, traffic=False, field=False):
         self.fusion=None
         self.status="OFF"
         self.monitor=None
-        self.preset="SkyEar 8 Traffic" if traffic else "SkyEar 8 Hybrid" if enabled else "SkyEar 8"
+        self.preset="SkyEar 8 Field" if field else "SkyEar 8 Traffic" if traffic else "SkyEar 8 Hybrid" if enabled else "SkyEar 8"
         self.disabled="DISABLED"
         if enabled:
             try:
                 from whine_net import WhineMonitor
                 self.monitor=WhineMonitor()
                 from hybrid import Fusion
-                self.fusion=Fusion(Path(__file__).resolve().parent,detector,traffic)
+                self.fusion=Fusion(Path(__file__).resolve().parent,detector,traffic,field)
                 self.status="READY"
             except Exception as exc:
                 print("Whine unavailable:",exc,file=sys.stderr,flush=True)
@@ -163,17 +163,19 @@ def main():
     from acoustics import Climate
     temp = temperature_c(sys.argv[4] if len(sys.argv)>4 else 32.)
     version=sys.argv[5] if len(sys.argv)>5 else "v2"
-    if version not in ("v1","v2","traffic"):
+    if version not in ("v1","v2","traffic","field"):
         raise ValueError("Unknown offline preset")
-    whine=WhineChannel(version!="v1",model,traffic=version=="traffic")
-    climate = Climate(temp)
+    whine=WhineChannel(version!="v1",model,traffic=version=="traffic",field=version=="field")
+    import array_layout
+    layout=array_layout.decode(json.loads(sys.argv[6])) if len(sys.argv)>6 else array_layout.factory()
+    climate = Climate(temp,layout)
     review = Review()
     source = sys.stdin.buffer
     print(json.dumps({"ready": True, "profile": "hybrid" if whine.fusion is not None else "baseline"}), flush=True)
     hop = 0
     if sys.argv[2] in ("angle", "angle-fast"):
         from sound_demo import angle_demo
-        stream = angle_demo(sys.argv[2]=="angle",temp)
+        stream = angle_demo(sys.argv[2]=="angle",temp,layout)
     elif sys.argv[2] in ("hover", "hover-fast"):
         return demo(root,sys.argv[2]=="hover-fast",selected,model,state,whine)
     else:
@@ -242,7 +244,7 @@ def main():
             whine.combine(row,None,end)
             state.reset()
         applied = analysis.temperature if analysis is not None else None
-        row.update(temperature_c=applied, requested_temperature_c=climate.target,
+        row.update(array_layout=layout,temperature_c=applied, requested_temperature_c=climate.target,
                    climate_epoch=climate.epoch, temperature_source="manual",
                    sound_speed_m_s=round(331.3*math.sqrt(1+applied/273.15),2) if applied is not None else None)
         row.update(extra)

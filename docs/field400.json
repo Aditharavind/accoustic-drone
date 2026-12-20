@@ -1,0 +1,294 @@
+{
+  "rule": {
+    "tree_weight": 0.3,
+    "tree_floor": -1.5,
+    "threshold": 2.750000000000001
+  },
+  "calibration": [
+    {
+      "reference": {
+        "n": 400,
+        "control": 51,
+        "weak": 67,
+        "equal": 193
+      },
+      "hybrid": {
+        "n": 400,
+        "control": 51,
+        "weak": 95,
+        "equal": 243
+      },
+      "field": {
+        "n": 400,
+        "control": 51,
+        "weak": 102,
+        "equal": 253
+      },
+      "lost_reference": [
+        2,
+        2
+      ],
+      "new_controls": 2,
+      "removed_controls": 2
+    },
+    {
+      "reference": {
+        "n": 320,
+        "control": 118,
+        "weak": 38,
+        "equal": 120
+      },
+      "hybrid": {
+        "n": 320,
+        "control": 118,
+        "weak": 40,
+        "equal": 140
+      },
+      "field": {
+        "n": 320,
+        "control": 110,
+        "weak": 45,
+        "equal": 151
+      },
+      "lost_reference": [
+        1,
+        0
+      ],
+      "new_controls": 0,
+      "removed_controls": 8
+    },
+    {
+      "reference": {
+        "n": 240,
+        "control": 91,
+        "weak": 61,
+        "equal": 91
+      },
+      "hybrid": {
+        "n": 240,
+        "control": 98,
+        "weak": 73,
+        "equal": 95
+      },
+      "field": {
+        "n": 240,
+        "control": 95,
+        "weak": 73,
+        "equal": 98
+      },
+      "lost_reference": [
+        1,
+        2
+      ],
+      "new_controls": 0,
+      "removed_controls": 3
+    }
+  ],
+  "test": {
+    "reference": {
+      "n": 480,
+      "control": 63,
+      "weak": 39,
+      "equal": 168
+    },
+    "hybrid": {
+      "n": 480,
+      "control": 64,
+      "weak": 48,
+      "equal": 194
+    },
+    "field": {
+      "n": 480,
+      "control": 65,
+      "weak": 47,
+      "equal": 200
+    },
+    "lost_reference": [
+      1,
+      2
+    ],
+    "new_controls": 1,
+    "removed_controls": 0
+  },
+  "generator": {
+    "reference": {
+      "n": 240,
+      "control": 91,
+      "weak": 61,
+      "equal": 91
+    },
+    "hybrid": {
+      "n": 240,
+      "control": 98,
+      "weak": 73,
+      "equal": 95
+    },
+    "field": {
+      "n": 240,
+      "control": 95,
+      "weak": 73,
+      "equal": 98
+    },
+    "lost_reference": [
+      1,
+      2
+    ],
+    "new_controls": 0,
+    "removed_controls": 3
+  },
+  "range400": {
+    "reference": {
+      "n": 240,
+      "control": 29,
+      "weak": 7,
+      "equal": 36
+    },
+    "hybrid": {
+      "n": 240,
+      "control": 30,
+      "weak": 9,
+      "equal": 49
+    },
+    "field": {
+      "n": 240,
+      "control": 31,
+      "weak": 8,
+      "equal": 51
+    },
+    "lost_reference": [
+      0,
+      0
+    ],
+    "new_controls": 1,
+    "removed_controls": 0
+  },
+  "recording_first_hybrid_field_and_field_count": {
+    "20261207_line__background__0001_bg_frontyard_174133": [
+      null,
+      null,
+      0
+    ],
+    "20261207_line__background__0002_bg_frontyard_175743": [
+      null,
+      null,
+      0
+    ],
+    "20261207_line__background__0003_bg_Outdoor_175914": [
+      null,
+      null,
+      0
+    ],
+    "20261207_line__background__0004_bg_Outdoor_181010": [
+      null,
+      null,
+      0
+    ],
+    "20261207_line__drone__0001_x0_y10_z0.87_144726": [
+      3.0,
+      3.0,
+      128
+    ],
+    "20261207_line__drone__0002_drone_180357": [
+      null,
+      null,
+      0
+    ],
+    "20261207_line__drone__0003_drone_180419": [
+      39.5,
+      39.5,
+      19
+    ],
+    "20261207_line__drone__0004_drone_181344": [
+      68.5,
+      68.5,
+      3
+    ],
+    "R001": [
+      null,
+      null,
+      0
+    ],
+    "R004": [
+      3.0,
+      3.0,
+      118
+    ],
+    "R008": [
+      3.0,
+      3.0,
+      106
+    ],
+    "R009": [
+      3.0,
+      3.0,
+      114
+    ],
+    "R010": [
+      3.0,
+      3.0,
+      37
+    ],
+    "R012": [
+      3.0,
+      3.0,
+      66
+    ],
+    "check_2": [
+      null,
+      null,
+      0
+    ]
+  },
+  "confirm_generator": {
+    "reference": {
+      "n": 120,
+      "control": 44,
+      "weak": 25,
+      "equal": 45
+    },
+    "hybrid": {
+      "n": 120,
+      "control": 49,
+      "weak": 33,
+      "equal": 48
+    },
+    "field": {
+      "n": 120,
+      "control": 49,
+      "weak": 32,
+      "equal": 51
+    },
+    "lost_reference": [
+      2,
+      3
+    ],
+    "new_controls": 0,
+    "removed_controls": 0
+  },
+  "confirm_range400": {
+    "reference": {
+      "n": 120,
+      "control": 17,
+      "weak": 4,
+      "equal": 19
+    },
+    "hybrid": {
+      "n": 120,
+      "control": 17,
+      "weak": 4,
+      "equal": 24
+    },
+    "field": {
+      "n": 120,
+      "control": 16,
+      "weak": 4,
+      "equal": 26
+    },
+    "lost_reference": [
+      0,
+      0
+    ],
+    "new_controls": 0,
+    "removed_controls": 1
+  }
+}

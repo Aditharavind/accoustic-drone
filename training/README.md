@@ -62,3 +62,16 @@ python "$v/export_sequences.py"
 `prepare_reference.py` verifies the release manifest entries and refuses to overwrite a different experiment. The generators mix recorded and procedural rotors, detuning, multiple sources, wind, traffic, machinery, mobile-phone playback and environmental audio with temperature-dependent filtering. The spectral examples use prescribed signal-to-noise ratios. `range_check.py` instead applies a source-level assumption and distance loss. See [measurements and limitations](../docs/ARCHITECTURE.md) before interpreting a result.
 
 The two exporters write training features under `runs/sky8v2/export/` and `runs/sky8v2/packed/`. They do not upload audio. Evaluate any new candidate on independent flights and long nuisance-only captures before changing the packaged model.
+
+## SkyEar 8 Field trial
+
+After restoring and fitting Hybrid above, add the new sequence feature tables and fit the 100-tree classifier. The commands below run from `training/` and use the same Python environment.
+
+```bash
+python restore_features.py field400
+bash run.sh field
+```
+
+The outputs are `runs/sky8v2/field400/field.json` and `metrics.json`. The private recording comparison is omitted when local recording scores are unavailable. To regenerate the added examples on the original Linux training host, use `bash run.sh field-scenes` with the source caches required by `generate_hybrid.py`, all three R001 channel caches and the public drone clips. The shared dataset only contains extracted features. Use `python runs/sky8v2/export_sequences.py --field` after sourcing `runs/sky8v2/env.sh` to export.
+
+For a labeled v8.3.0 live run, use `python score_field_log.py /path/to/live_skyear8_run.jsonl`. Each new mark starts a separate interval. Exclude unknown scenes and the first two seconds after each mark to reduce overlap with the previous scene. Compare only healthy rows with both scores available. Count active windows as correlated observations. A flight can already be in progress when marked.

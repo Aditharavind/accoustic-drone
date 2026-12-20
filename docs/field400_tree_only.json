@@ -1,0 +1,252 @@
+{
+  "cut": 3.3000000000000043,
+  "calibration": [
+    {
+      "reference": {
+        "n": 400,
+        "control": 51,
+        "weak": 67,
+        "equal": 193,
+        "raw": [
+          117,
+          243
+        ]
+      },
+      "hybrid": {
+        "n": 400,
+        "control": 51,
+        "weak": 95,
+        "equal": 243,
+        "raw": [
+          145,
+          294
+        ]
+      },
+      "field": {
+        "n": 400,
+        "control": 51,
+        "weak": 88,
+        "equal": 235,
+        "raw": [
+          138,
+          286
+        ]
+      },
+      "new_controls": 0,
+      "removed_controls": 0
+    },
+    {
+      "reference": {
+        "n": 320,
+        "control": 118,
+        "weak": 38,
+        "equal": 120,
+        "raw": [
+          154,
+          235
+        ]
+      },
+      "hybrid": {
+        "n": 320,
+        "control": 118,
+        "weak": 40,
+        "equal": 140,
+        "raw": [
+          156,
+          255
+        ]
+      },
+      "field": {
+        "n": 320,
+        "control": 118,
+        "weak": 39,
+        "equal": 138,
+        "raw": [
+          155,
+          253
+        ]
+      },
+      "new_controls": 0,
+      "removed_controls": 0
+    }
+  ],
+  "test": {
+    "reference": {
+      "n": 480,
+      "control": 63,
+      "weak": 39,
+      "equal": 168,
+      "raw": [
+        98,
+        228
+      ]
+    },
+    "hybrid": {
+      "n": 480,
+      "control": 64,
+      "weak": 48,
+      "equal": 194,
+      "raw": [
+        108,
+        256
+      ]
+    },
+    "field": {
+      "n": 480,
+      "control": 64,
+      "weak": 43,
+      "equal": 189,
+      "raw": [
+        103,
+        251
+      ]
+    },
+    "new_controls": 0,
+    "removed_controls": 0
+  },
+  "generator": {
+    "reference": {
+      "n": 240,
+      "control": 91,
+      "weak": 61,
+      "equal": 91,
+      "raw": [
+        141,
+        168
+      ]
+    },
+    "hybrid": {
+      "n": 240,
+      "control": 98,
+      "weak": 73,
+      "equal": 95,
+      "raw": [
+        157,
+        177
+      ]
+    },
+    "field": {
+      "n": 240,
+      "control": 91,
+      "weak": 62,
+      "equal": 94,
+      "raw": [
+        142,
+        172
+      ]
+    },
+    "new_controls": 0,
+    "removed_controls": 7
+  },
+  "range400": {
+    "reference": {
+      "n": 240,
+      "control": 29,
+      "weak": 7,
+      "equal": 36,
+      "raw": [
+        33,
+        63
+      ]
+    },
+    "hybrid": {
+      "n": 240,
+      "control": 30,
+      "weak": 9,
+      "equal": 49,
+      "raw": [
+        35,
+        76
+      ]
+    },
+    "field": {
+      "n": 240,
+      "control": 30,
+      "weak": 7,
+      "equal": 48,
+      "raw": [
+        34,
+        76
+      ]
+    },
+    "new_controls": 0,
+    "removed_controls": 0
+  },
+  "recordings_reference_hybrid_field": {
+    "20261207_line__background__0001_bg_frontyard_174133": [
+      0,
+      0,
+      0
+    ],
+    "20261207_line__background__0002_bg_frontyard_175743": [
+      0,
+      0,
+      0
+    ],
+    "20261207_line__background__0003_bg_Outdoor_175914": [
+      0,
+      0,
+      0
+    ],
+    "20261207_line__background__0004_bg_Outdoor_181010": [
+      0,
+      0,
+      0
+    ],
+    "20261207_line__drone__0001_x0_y10_z0.87_144726": [
+      128,
+      128,
+      128
+    ],
+    "20261207_line__drone__0002_drone_180357": [
+      0,
+      0,
+      0
+    ],
+    "20261207_line__drone__0003_drone_180419": [
+      22,
+      22,
+      22
+    ],
+    "20261207_line__drone__0004_drone_181344": [
+      3,
+      3,
+      3
+    ],
+    "R001": [
+      0,
+      0,
+      0
+    ],
+    "R004": [
+      119,
+      119,
+      119
+    ],
+    "R008": [
+      113,
+      113,
+      113
+    ],
+    "R009": [
+      118,
+      118,
+      118
+    ],
+    "R010": [
+      37,
+      37,
+      37
+    ],
+    "R012": [
+      79,
+      79,
+      79
+    ],
+    "check_2": [
+      0,
+      0,
+      0
+    ]
+  }
+}

@@ -19,7 +19,7 @@ def agree(row):
     return dot >= math.cos(math.radians(18)) and any(abs(ratio/k-1.)<.08 for k in (.5,1,2))
 
 class AcousticAnalysis:
-    def __init__(self, temperature=32.):
+    def __init__(self, temperature=32., layout=None):
         self.temperature = temperature
         self.pool = ThreadPoolExecutor(2, thread_name_prefix='acoustic')
         self.tasks = {}
@@ -28,9 +28,13 @@ class AcousticAnalysis:
         # An unavailable optional component cannot prevent presence inference.
         try:
             from sound_direction import SoundDirection
-            self.engines['direction'] = SoundDirection(temperature)
+            self.engines['direction'] = SoundDirection(temperature,layout)
         except Exception:
             logging.exception('Direction engine unavailable')
+        import array_layout
+        self.custom=layout is not None and layout!=array_layout.factory()
+        if self.custom:
+            return
         try:
             from dsp import OriginalDSP
             self.engines['dsp'] = OriginalDSP(temperature)
@@ -43,6 +47,9 @@ class AcousticAnalysis:
         self.current = {}
         self.values = empty('NEED_ARRAYS')
         for key, count in [('direction',2),('dsp',3)]:
+            if key=='dsp' and self.custom:
+                self.values['dsp_status']='CUSTOM_LAYOUT'
+                continue
             if len(blocks)<count:
                 continue
             if key not in self.engines or key in self.disabled:
@@ -75,6 +82,7 @@ class Review:
         self.run = 0
         self.previous = None
         self.low_azimuth = None
+        self.steady = []
 
     def update(self, row):
         # A low, coherent source can be an engine or a low aircraft. Warn the
@@ -84,6 +92,18 @@ class Review:
         row['check_traffic'] = bool(low and row['drone_present'] and self.low_azimuth is not None
                 and abs((row['azimuth_deg']-self.low_azimuth+180)%360-180)<15)
         self.low_azimuth = row['azimuth_deg'] if low else None
+        # Persistent low bearings can belong to a generator or a hovering drone.
+        # This independent advisory never suppresses a detection.
+        low_now=row['spatial_valid'] and abs(row['elevation_deg'])<=6
+        if row['state']!='OK' or (row['spatial_valid'] and not low_now):
+            self.steady.clear()
+        else:
+            # A missing angle ages evidence by one step. Never display a stale marker.
+            self.steady.append(row['azimuth_deg'] if low_now else None)
+            self.steady=self.steady[-12:]
+        row['steady_low_bearing']=bool(low_now and sum(
+            a is not None and abs((a-row['azimuth_deg']+180)%360-180)<=12
+            for a in self.steady)>=7)
         candidate = (row['state']=='OK' and row['drone_present'] is False
                      and not row.get('traffic_suppressed') and not row.get('traffic_veto')
                      and row.get('acoustic_agreement')
@@ -101,9 +121,10 @@ class Review:
 
 class Climate:
     # Only one asynchronous rebuild at a time, even if the slider moves repeatedly.
-    def __init__(self, temperature):
+    def __init__(self, temperature,layout=None):
+        self.layout=layout
         self.target = temperature
-        self.active = AcousticAnalysis(temperature)
+        self.active = AcousticAnalysis(temperature,layout)
         self.builder = ThreadPoolExecutor(1, thread_name_prefix='temperature')
         self.pending = None
         self.epoch = 0
@@ -123,6 +144,6 @@ class Climate:
             self.epoch += 1
             self.builder.submit(self.retire, old)
         if self.active.temperature != self.target and self.pending is None:
-            self.pending = self.builder.submit(AcousticAnalysis, self.target)
+            self.pending = self.builder.submit(AcousticAnalysis, self.target,self.layout)
         # Never publish a bearing calculated with the previous setting.
         return self.active if self.active.temperature == self.target else None

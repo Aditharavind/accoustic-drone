@@ -16,7 +16,8 @@ from presence_worker import BOARDS, HEADER, TEMP_ID, temperature_c
 
 ROOT = Path(__file__).resolve().parent
 PRESET = "SkyEar 8 Hybrid"
-PRESETS = [PRESET, "SkyEar 8 Traffic", "SkyEar 8"]
+FIELD = "SkyEar 8 Field"
+PRESETS = [PRESET, "SkyEar 8 Traffic", "SkyEar 8", FIELD]
 ANGLE_DEMO = "Angle check · synthetic · 60° / +20°"
 DEMO = "Rotor demo · 24 s"
 SERVER = "This PC · CPU"
@@ -24,7 +25,7 @@ STOP = object()
 
 
 def command(mode, device, selected, temp=32., v2=True):
-    version = "traffic" if v2=="traffic" else "v2" if v2 else "v1"
+    version = v2 if v2 in ("field","traffic") else "v2" if v2 else "v1"
     temp = temperature_c(temp)
     if device != SERVER or mode not in ("live","recording","hover","hover-fast","angle","angle-fast"):
         raise ValueError("Invalid local model configuration.")
@@ -201,7 +202,12 @@ class Session:
             raise ValueError("Select at least one array.")
         if self.mode == "live":
             validate_route(self.ips)
-        cmd = command(self.mode, self.device, self.ips, self.temperature, "traffic" if self.preset==PRESETS[1] else self.preset==PRESET)
+        version={PRESET:True, "SkyEar 8 Traffic":"traffic", "SkyEar 8":False, FIELD:"field"}[self.preset]
+        cmd=command(self.mode,self.device,self.ips,self.temperature,version)
+        import array_layout
+        # Each worker owns one immutable snapshot, including temperature rebuilds.
+        layout=array_layout.load()
+        cmd.append(json.dumps(array_layout.values(layout),allow_nan=False,separators=(',',':')))
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self._thread(self._stderr)

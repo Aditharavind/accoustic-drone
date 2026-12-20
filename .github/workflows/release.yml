@@ -46,9 +46,13 @@ jobs:
         shell: pwsh
         run: |
           $env:SKYEAR_NO_WINDOW = "1"
+          python tests/check_release.py output/SkyEar8_Hybrid_Windows_x64.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Expand-Archive -Path output/SkyEar8_Hybrid_Windows_x64.zip -DestinationPath C:\SkyTest
           Set-Location C:\SkyTest\SkyEar360
           .\runtime\python.exe -B -u start.py --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python "$env:GITHUB_WORKSPACE\tests\check_ui.py" C:\SkyTest\SkyEar360
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check the Linux archive
         if: matrix.target != 'windows' && (inputs.platform == matrix.target || inputs.platform == 'all' || inputs.platform == 'linux')
@@ -66,5 +70,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          test "$(gh release view v8.2.0 --json isDraft --jq .isDraft)" = true
-          gh release upload v8.2.0 output/* --clobber
+          test "$(gh release view v8.3.0 --json isDraft --jq .isDraft)" = true
+          gh release upload v8.3.0 output/* --clobber

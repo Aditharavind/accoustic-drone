@@ -37,8 +37,17 @@ class Changes:
         self.history.clear()
 
 class Fusion:
-    """Fuse evidence while respecting the traffic veto. Only the optional Traffic preset can filter reference hits."""
-    def __init__(self,root,detector,traffic=False):
+    """Fuse evidence while respecting the traffic veto. Traffic and Field can filter reference hits."""
+    def __init__(self,root,detector,traffic=False,field=False):
+        self.field=None
+        self.use_field=field
+        if not traffic:
+            try:
+                from field_model import FieldModel
+                self.field=FieldModel(root)
+            except Exception:
+                if field:raise
+                # A missing comparison model must leave the previous preset usable.
         self.traffic=traffic
         self.recent=deque(maxlen=3)
         from engine import models
@@ -53,6 +62,7 @@ class Fusion:
         self.history.clear()
         self.changes.reset()
         self.votes.clear()
+        self.comparison=deque(maxlen=3)
         self.recent.clear()
         self.last=None
         self.active=False
@@ -66,7 +76,37 @@ class Fusion:
         scores,spectrum,margin,level=data
         evidence_row=evidence(scores,level,margin,row['whine_score'],self.changes.step(spectrum))
         self.history.append(evidence_row)
-        value=float(support(self.config,features(self.history)))
+        sample=features(self.history)
+        # Save the inputs required to evaluate revised fusion rules against observer marks.
+        if not np.isfinite(sample).all():
+            raise ValueError('Fusion inputs are invalid')
+        row['fusion_inputs']=sample.tolist()
+        value=float(support(self.config,sample))
+        threshold=self.config['threshold']
+        if getattr(self,'field',None) is not None:
+            # Evaluate both rules on identical input without two audio pipelines.
+            try:
+                tree=self.field.score(sample)
+                field_score=value*(1-self.field.weight)+tree*self.field.weight
+            except Exception:
+                if self.use_field:raise
+                self.field=None
+            else:
+                row['original_fusion_score']=round(value,5)
+                row['field_tree_score']=round(tree,5)
+                row['field_score']=round(field_score,5)
+                if row.get('traffic_veto') or row.get('traffic_suppressed'):
+                    self.comparison.clear()
+                else:
+                    self.comparison.append((value>threshold,field_score>self.field.threshold,tree))
+                gated=bool(self.comparison and max(pair[2] for pair in self.comparison)<=self.field.floor)
+                for i,key in enumerate(('hybrid_present','field_present')):
+                    votes=[pair[i] for pair in self.comparison]
+                    reference=row['drone_present'] and not (i==1 and gated)
+                    row[key]=bool(reference or (sum(votes)>=self.config['votes'] and votes[-1]))
+                if self.use_field:
+                    value=field_score
+                    threshold=self.field.threshold
         if not np.isfinite(value):
             raise ValueError('Fusion score is invalid')
         if row.get('traffic_veto') or row.get('traffic_suppressed'):
@@ -74,10 +114,11 @@ class Fusion:
             self.recent.clear()
         else:
             self.recent.append(value)
-            self.votes.append(value>self.config['threshold'])
+            self.votes.append(value>threshold)
         confirmed=sum(self.votes)>=self.config['votes'] and bool(self.votes[-1])
         boost=bool(confirmed and not row['drone_present'])
         noise=bool(self.traffic and self.recent and max(self.recent)<=self.config['support_floor'])
+        if getattr(self,'use_field',False):noise=gated
         active=bool(confirmed or (row['drone_present'] and not noise))
         row['hybrid_suppressed']=bool(row['drone_present'] and not active)
         row.update(fusion_score=round(value,5),fusion_confirmed=bool(confirmed),

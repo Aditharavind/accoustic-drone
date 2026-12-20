@@ -4,7 +4,7 @@ on:
     inputs:
       tag:
         type: string
-        default: v8.2.0
+        default: v8.3.0
         description: Release to verify
 permissions:
   contents: read
