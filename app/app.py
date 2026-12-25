@@ -710,7 +710,7 @@ HAS_GPU = False
 PRESET_NOTE = {
     pp.PRESET: pp.NOTE,
     "SkyEar 8 Field": "Trial preset trained on motor noise and weak signals. Can suppress weak alerts. Mark verified flight distances.",
-    "SkyEar 8 Beam": "Experimental. 81 steered beams on all 128 mics per plate, a background per direction and 5-15 s tracking. Hybrid decides while the beam fan learns the site (first minute) and is logged alongside afterwards. Save a site background to skip learning.",
+    "SkyEar 8 Beam": "Experimental. 27 steered beams on all 128 mics per plate, a background per direction and tracking of up to 3 directions. Alerts are Hybrid's; adds bearings and logs every track for trials. Learns the site for 1 minute unless a site background is saved.",
     "SkyEar 8": "Original tested ensemble. Extra hybrid scoring is off.",
     "SkyEar 8 Traffic": "Stricter filtering for noisy roads. It may delay or miss a real flight.",
     "v5": "latest (Dec 17 field data): most sensitive, 2 false alarms on the Dec 17 generator background",

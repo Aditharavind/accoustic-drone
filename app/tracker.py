@@ -1,4 +1,4 @@
-"""Single-target track-before-detect for the beam fan, plus a first rule-based track classifier.
+"""Track-before-detect for the beam fan (up to three directions at once), plus a first rule-based classifier.
 
 Each 0.5 s update brings the beams that rose above their own background (hits). A drone keeps
 producing hits from about the same direction for many seconds. Wind gusts, single shouts and door
@@ -6,7 +6,9 @@ slams produce scattered or short-lived hits. A track is confirmed when at least 
 `window` updates have a hit within `tol_deg` of the track's direction, and released when fewer than
 `release` remain (hysteresis, so a drone does not flicker on and off).
 
-This first version follows one dominant source. Two drones at once are reported as the stronger one.
+Tracker follows one direction. MultiTracker runs up to `max_tracks` of them, so a steady ground source
+in one sector cannot capture the only track while a drone is in another (seen on 17 Dec: an
+intermittent source near 80 degrees on B2 took the single track from the hexa at 0 degrees on C9).
 """
 from __future__ import annotations
 
@@ -84,6 +86,55 @@ class Tracker:
             age_s=round(now - self.started + self.hop_s, 1) if self.confirmed else 0.0,
             low_fast=bool(low_fast),
         )
+
+
+class MultiTracker:
+    """Several Trackers, one per direction. Hits are shared out by azimuth; spare hits start a new track."""
+
+    def __init__(self, max_tracks=3, **kw):
+        self.max_tracks, self.kw = max_tracks, kw
+        self.tol = kw.get("tol_deg", 25.0)
+        self.tracks = []                    # list of [Tracker, last result]
+
+    def reset(self):
+        self.tracks = []
+
+    def update(self, hits, now):
+        free = sorted(hits, key=lambda h: -h["score"])
+        results = []
+        # Existing tracks first, strongest-confirmed first, each takes the hits near its direction.
+        for entry in sorted(self.tracks, key=lambda e: (not e[1]["confirmed"], -e[1]["confidence"])):
+            trk = entry[0]
+            mine = [h for h in free if trk.direction is not None and abs(_diff(h["az"], trk.direction)) <= trk.tol]
+            free = [h for h in free if h not in mine]
+            entry[1] = trk.update(mine, now)
+        # Drop tracks with no hits left in their window.
+        self.tracks = [e for e in self.tracks if any(h is not None for h in e[0].hist)]
+        # Spare hits start new tracks, strongest cluster first. With every slot taken, a new cluster
+        # replaces the unconfirmed track with the fewest hits; confirmed tracks are never replaced.
+        while free:
+            if len(self.tracks) >= self.max_tracks:
+                weak = [e for e in self.tracks if not e[1]["confirmed"]]
+                if not weak:
+                    break
+                self.tracks.remove(min(weak, key=lambda e: sum(h is not None for h in e[0].hist)))
+            seed = free[0]
+            mine = [h for h in free if abs(_diff(h["az"], seed["az"])) <= self.tol]
+            free = [h for h in free if h not in mine]
+            trk = Tracker(**self.kw)
+            self.tracks.append([trk, trk.update(mine, now)])
+        for trk, res in self.tracks:
+            if res["confirmed"]:
+                recent = [h["score"] for h in trk.hist if h is not None]
+                results.append(dict(res, score=round(float(np.mean(recent)), 2) if recent else 0.0))
+        return results
+
+
+def primary(tracks, min_elevation=10.0):
+    """The track to show first: an elevated one if any, else the most persistent, then the strongest."""
+    if not tracks:
+        return None
+    return max(tracks, key=lambda t: ((t["elevation_deg"] or 0.0) >= min_elevation, t["confidence"], t["score"]))
 
 
 def classify_track(track, features):

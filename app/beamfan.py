@@ -44,6 +44,8 @@ SETTINGS = Path(__file__).resolve().parent / "settings"
 GAINS_FILE = SETTINGS / "mic_gains.json"
 BACKGROUND_FILE = SETTINGS / "beam_background.json"
 PRIOR_DB = -18.0                # typical background coherence measured on the plates (17 Dec)
+PRIOR_SPREAD = (3.0, 4.5)       # background p95 above median, 8 s and 2 s statistics, before learning
+GUARD_DB = 2.0                  # extra margin above a beam's own background p95
 LEARN_S = 60.0                  # online learning time when no site background is saved
 
 
@@ -71,6 +73,13 @@ def load_gains(path=GAINS_FILE):
     return out
 
 
+def plate_normal(positions, facing):
+    """Unit normal of a plate's microphone plane, pointing to the side the plate faces."""
+    p = np.asarray(positions, float)
+    n = np.linalg.svd(p - p.mean(0), full_matrices=False)[2][-1]
+    return n if n @ np.asarray(facing, float) >= 0 else -n
+
+
 def layout_key(layout):
     return [round(float(layout[n][k]), 3) for n in BOARDS for k in ("x_m", "forward_m", "height_m", "yaw_deg", "tilt_deg", "roll_deg")]
 
@@ -93,8 +102,36 @@ class BeamFan:
             lead = np.asarray(positions[name], float) @ u.T / speed               # [128, B] arrival lead, s
             g = gains.get(name, np.ones(128, np.float32))
             w = np.exp(-2j * np.pi * f[:, None, None] * lead[None]) * (g[None, :, None] / 128.0)
-            self.plates[name] = dict(w=w.astype(np.complex64), g=g.astype(np.float32), dirs=dirs)
+            self.plates[name] = dict(w=w.astype(np.complex64), g=g.astype(np.float32), dirs=dirs, u=u,
+                                     normal=plate_normal(positions[name], unit(yaw, tilt)))
         self.n_beams = len(AZ_OFFSETS) * len(ELEVATIONS)
+        self.mirror = self._mirror_table()
+
+    def _mirror_table(self, max_deg=15.0):
+        """Front/back partner of every beam: [3, B] plate index and beam index, -1 when none.
+
+        A flat plate cannot tell a direction from its mirror image behind the plate by delays alone.
+        Its board shadows sound from behind (13 dB or more on the 17 Dec plates), so a source behind
+        plate P still forms a weak image in P's beam at the mirrored direction. That mirrored
+        direction lies in front of another plate Q, which hears the source directly."""
+        names = list(BOARDS)
+        plate = np.full((len(names), self.n_beams), -1)
+        beam = np.full((len(names), self.n_beams), -1)
+        cos_max = math.cos(math.radians(max_deg))
+        for i, name in enumerate(names):
+            n = self.plates[name]["normal"]
+            u = self.plates[name]["u"]
+            ref = u - 2 * (u @ n)[:, None] * n[None, :]                      # mirrored directions [B, 3]
+            best = np.full(self.n_beams, cos_max)
+            for q, other in enumerate(names):
+                if q == i:
+                    continue
+                c = ref @ self.plates[other]["u"].T                          # [B, B]
+                k = np.argmax(c, 1)
+                better = c[np.arange(self.n_beams), k] > best
+                plate[i, better], beam[i, better] = q, k[better]
+                best = np.maximum(best, c[np.arange(self.n_beams), k])
+        return plate, beam
 
     def measure(self, name, block):
         """block: int16/float [n, 128]. Returns (beam power [B], beam sub-band power [B, 3], mic power)."""
@@ -115,26 +152,34 @@ class BeamFan:
 
 
 class BeamDetector:
-    """Per-beam statistics, per-beam adaptive background and a single-target tracker.
+    """Per-beam statistics, per-beam adaptive background and a tracker for up to three directions.
 
     update() takes the newest 0.5 s of raw audio per plate (None for an unusable plate) and returns
     the beam_* fields added to every worker row.
     """
 
     def __init__(self, fan, layout, background=None, margin_db=6.0, fast_margin_db=9.0, floor_db=-16.0,
-                 learn_s=LEARN_S, tracker=None):
-        from tracker import Tracker, classify_track
+                 learn_s=LEARN_S, tracker=None, guard_db=GUARD_DB):
+        from tracker import MultiTracker, classify_track, primary
         self.fan, self.layout = fan, layout
-        self.margin_db, self.fast_margin_db, self.floor_db = margin_db, fast_margin_db, floor_db
-        self.tracker = tracker or Tracker()
+        self.primary = primary
+        self.margin_db, self.fast_margin_db, self.floor_db, self.guard_db = margin_db, fast_margin_db, floor_db, guard_db
+        self.tracker = tracker or MultiTracker()
         self.classify_track = classify_track
         b = fan.n_beams
         self.hist = deque(maxlen=LONG_HOPS)        # per hop: (beam power [3,B], sub [3,B,3], mic [3])
         self.base = np.full((len(BOARDS), b), PRIOR_DB)
+        # Each beam's own background variability (p95 above the median). A beam that fluctuates, such as
+        # one pointing at a generator, needs a larger rise before it counts as a hit.
+        self.spread_long = np.full((len(BOARDS), b), PRIOR_SPREAD[0])
+        self.spread_short = np.full((len(BOARDS), b), PRIOR_SPREAD[1])
         self.source = "prior"
         self.learn_left = learn_s
         if background is not None:
             self.base = np.asarray([background["baseline_db"][n] for n in BOARDS], float)
+            for key, attr in (("spread_long_db", "spread_long"), ("spread_short_db", "spread_short")):
+                if key in background:
+                    setattr(self, attr, np.asarray([background[key][n] for n in BOARDS], float))
             self.source = background.get("source", "site file")
             self.learn_left = 0.0
         self.t = 0.0
@@ -161,12 +206,19 @@ class BeamDetector:
             out[i] = 10 * np.log10(np.maximum(bp, 1e-20) / max(mp, 1e-20))
         return out
 
-    def _learn(self, long_db, active):
-        """Asymmetric background tracking: fall quickly, rise slowly, never inside the active track."""
+    def _learn(self, long_db, short_db, active):
+        """Asymmetric background tracking: fall quickly, rise slowly, never inside the active track.
+
+        The spreads follow the mean absolute deviation (x2.06 ~ p95 above the median for Gaussian noise)."""
         ok = np.isfinite(long_db)
+        oks = np.isfinite(short_db)
         if self.learn_left > 0:
-            rate = np.where(ok, 0.5 / 10.0, 0.0)                        # ~10 s time constant while learning
+            rate = 0.5 / 10.0                                            # ~10 s time constant while learning
+            dev_l = np.abs(np.where(ok, long_db, self.base) - self.base) * 2.06
+            dev_s = np.abs(np.where(oks, short_db, self.base) - self.base) * 2.06
             self.base = np.where(ok, self.base + rate * (long_db - self.base), self.base)
+            self.spread_long = np.where(ok, self.spread_long + rate * (np.maximum(dev_l, 1.0) - self.spread_long), self.spread_long)
+            self.spread_short = np.where(oks, self.spread_short + rate * (np.maximum(dev_s, 1.5) - self.spread_short), self.spread_short)
             return
         down = 0.5 / 20.0
         up = 0.5 / 600.0
@@ -191,23 +243,33 @@ class BeamDetector:
         learning = self.learn_left > 0
         excess_long = long_db - self.base
         excess_short = short_db - self.base
-        hit = (((excess_long >= self.margin_db) & (long_db >= self.floor_db)) |
-               ((excess_short >= self.fast_margin_db) & (short_db >= self.floor_db)))
+        need_long = np.maximum(self.margin_db, self.spread_long + self.guard_db)
+        need_short = np.maximum(self.fast_margin_db, self.spread_short + self.guard_db)
+        hit = (((excess_long >= need_long) & (long_db >= self.floor_db)) |
+               ((excess_short >= need_short) & (short_db >= self.floor_db)))
         if learning:
             hit[:] = False
+        # Drop back images: a hit whose mirrored direction rose more on the plate facing it.
+        rise = np.where(np.isfinite(excess_long), excess_long, excess_short)
+        mplate, mbeam = self.fan.mirror
+        partner = np.where(mplate >= 0, rise[np.maximum(mplate, 0), np.maximum(mbeam, 0)], -np.inf)
+        mirrored = hit & (partner > rise)
+        hit &= ~mirrored
         hits = []
         for i, name in enumerate(BOARDS):
             for j in np.where(hit[i])[0]:
                 az, el = self.fan.plates[name]["dirs"][j]
-                score = float(np.nanmax([excess_long[i, j], excess_short[i, j] - (self.fast_margin_db - self.margin_db)]))
+                score = float(np.nanmax([excess_long[i, j] - need_long[i, j], excess_short[i, j] - need_short[i, j]]))
                 hits.append(dict(score=score, az=az, el=el, plate=name, beam=int(j)))
-        track = self.tracker.update(hits, end)
+        tracks = self.tracker.update(hits, end)
+        track = self.primary(tracks) or dict(confirmed=False, azimuth_deg=None, elevation_deg=None, plate=None,
+                                             beam=None, confidence=0.0, age_s=0.0, low_fast=False)
         active = np.zeros_like(self.base, bool)
-        if track["confirmed"]:
+        for trk in tracks:
             for i, name in enumerate(BOARDS):
                 for j, (az, el) in enumerate(self.fan.plates[name]["dirs"]):
-                    active[i, j] = abs(wrap180(az - track["azimuth_deg"])) <= 30.0
-        self._learn(long_db, active)
+                    active[i, j] |= abs(wrap180(az - trk["azimuth_deg"])) <= 30.0
+        self._learn(long_db, short_db, active)
         if learning:
             self.learn_left = max(0.0, self.learn_left - 0.5)
         cls = self.classify_track(track, self._track_features(track))
@@ -224,8 +286,11 @@ class BeamDetector:
             beam_confidence=track["confidence"],
             beam_track_s=track["age_s"],
             beam_low_fast=track["low_fast"],
-            beam_score_db=round(float(np.nanmax(excess_long)), 2) if finite.any() else None,
+            beam_tracks=[dict(azimuth_deg=t["azimuth_deg"], elevation_deg=t["elevation_deg"], plate=t["plate"],
+                              confidence=t["confidence"], age_s=t["age_s"], score_db=t["score"]) for t in tracks],
+            beam_score_db=round(float(np.nanmax(excess_long - need_long)), 2) if finite.any() else None,
             beam_coherence_db=round(float(np.nanmax(long_db)), 2) if finite.any() else None,
+            beam_mirrored=int(mirrored.sum()),
             beam_background=self.source,
             beam_ms=round(1000 * (time.perf_counter() - t0), 1),
         )
@@ -247,7 +312,45 @@ class BeamDetector:
     def background(self, source):
         return dict(version=1, layout=layout_key(self.layout), band=list(BAND), source=source,
                     created=time.strftime("%Y-%m-%dT%H:%M:%S"),
-                    baseline_db={n: [round(float(v), 3) for v in self.base[i]] for i, n in enumerate(BOARDS)})
+                    baseline_db={n: [round(float(v), 3) for v in self.base[i]] for i, n in enumerate(BOARDS)},
+                    spread_long_db={n: [round(float(v), 3) for v in self.spread_long[i]] for i, n in enumerate(BOARDS)},
+                    spread_short_db={n: [round(float(v), 3) for v in self.spread_short[i]] for i, n in enumerate(BOARDS)})
+
+
+class BeamDecision:
+    """Final SkyEar 8 Beam decision from the Hybrid ensemble and the beam tracks.
+
+    The beam fan finds coherent sources and their direction; it does not know what they are, and on the
+    17 Dec data it was not more sensitive than Hybrid. So the decision is Hybrid's, and the tracks add
+    bearings. Optionally (min_elevation set, for trials) a confirmed track at or above min_elevation
+    raises an alarm on its own: ground clutter arrives near 0 degrees, most drones from above. It is
+    off by default because on 17 Dec most such tracks pointed away from the hexa (see docs/BEAMFAN.md).
+    Returns (decision or None while the beam fan is not ready, reason).
+    """
+
+    def __init__(self, min_elevation=None):
+        self.min_elevation = min_elevation
+
+    @classmethod
+    def from_env(cls):
+        value = os.environ.get("SKYEAR_BEAM_MIN_ELEVATION", "").strip().lower()
+        try:
+            return cls(float(value)) if value not in ("", "off", "none") else cls()
+        except ValueError:
+            return cls()
+
+    def update(self, beam, t, hybrid_present):
+        if beam.get("beam_status") != "READY":
+            return None, None
+        tracks = []
+        if beam.get("beam_present"):
+            tracks = beam.get("beam_tracks") or [dict(elevation_deg=beam.get("beam_elevation_deg"))]
+        if hybrid_present:
+            return True, ("Hybrid + beam track" if tracks else "Hybrid")
+        if self.min_elevation is not None and any(
+                k.get("elevation_deg") is not None and k["elevation_deg"] >= self.min_elevation for k in tracks):
+            return True, "elevated track"
+        return False, ("beam track only, no alarm" if tracks else None)
 
 
 def load_background(path, layout):
@@ -261,10 +364,13 @@ def load_background(path, layout):
             return None
         if not np.allclose(data["layout"], layout_key(layout), atol=1e-3):
             return None
-        for n in BOARDS:
-            v = data["baseline_db"][n]
-            if len(v) != len(AZ_OFFSETS) * len(ELEVATIONS) or not all(math.isfinite(x) for x in v):
-                return None
+        for key in ("baseline_db", "spread_long_db", "spread_short_db"):
+            if key not in data and key != "baseline_db":
+                continue
+            for n in BOARDS:
+                v = data[key][n]
+                if len(v) != len(AZ_OFFSETS) * len(ELEVATIONS) or not all(math.isfinite(x) for x in v):
+                    return None
     except (KeyError, TypeError, ValueError):
         return None
     return data

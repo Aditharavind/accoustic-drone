@@ -143,8 +143,8 @@ class WhineChannel:
 class BeamChannel:
     """Experimental beam fan (SkyEar 8 Beam). Runs after the primary alarm inside a time guard.
 
-    While the beam fan is learning or unavailable, the Hybrid decision stays in charge, so the preset
-    is never blind. Once ready, the beam track decides and Hybrid is kept as hybrid_decision.
+    The alarm is Hybrid's (kept as hybrid_decision); the beam fan adds bearings and tracks. Optional
+    elevated-track alarms (SKYEAR_BEAM_MIN_ELEVATION) apply only once the beam fan is ready.
     """
     def __init__(self, enabled, layout, temperature):
         self.detector=None
@@ -153,8 +153,9 @@ class BeamChannel:
         if not enabled:
             return
         try:
-            from beamfan import BeamDetector
+            from beamfan import BeamDecision, BeamDetector
             self.detector=BeamDetector.create(layout,temperature)
+            self.decision=BeamDecision.from_env()
             self.status="READY"
         except Exception as exc:
             print("Beam fan unavailable:",exc,file=sys.stderr,flush=True)
@@ -164,6 +165,15 @@ class BeamChannel:
         if self.status=="OFF":
             return
         row["hybrid_decision"]=row.get("drone_present")
+        try:
+            self._observe(row, boards, stats, end, started)
+        finally:
+            # Follow the final decision on every row, so an alarm that started while the beam fan was
+            # learning or unavailable is not reported as a new onset when it becomes ready.
+            if row.get("drone_present") is not None:
+                self.last=bool(row["drone_present"])
+
+    def _observe(self, row, boards, stats, end, started):
         if self.detector is None:
             row.update(beam_status=self.status,beam_present=None)
             return
@@ -182,10 +192,11 @@ class BeamChannel:
             row.update(beam_status="ERROR",beam_present=None)
             return
         row.update(out)
-        if out["beam_present"] is not None and row.get("drone_present") is not None:
-            row["drone_present"]=out["beam_present"]
-            row["alarm_onset"]=bool(out["beam_present"] and not self.last)
-            self.last=out["beam_present"]
+        decided,support=self.decision.update(out,end,bool(row.get("drone_present")))
+        row.update(beam_decision=decided,beam_support=support)
+        if decided is not None and row.get("drone_present") is not None:
+            row["drone_present"]=decided
+            row["alarm_onset"]=bool(decided and not self.last)
 
 
 def main():

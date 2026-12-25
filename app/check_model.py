@@ -57,6 +57,8 @@ def test():
         raise RuntimeError('Beam fan did not run on the 3 x 128 channel angle test')
     if any(r['drone_present']!=r['hybrid_decision'] for r in ready if r['beam_status']!='READY'):
         raise RuntimeError('Beam preset must keep the Hybrid decision while learning')
+    if any(r['hybrid_decision'] and not r['drone_present'] for r in ready):
+        raise RuntimeError('Beam preset dropped a Hybrid alert')
     slow=max(r['beam_ms'] for r in ready)
     if slow>400:
         raise RuntimeError('Beam fan too slow: %.0f ms per update' % slow)

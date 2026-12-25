@@ -90,6 +90,41 @@ class BeamFanTest(unittest.TestCase):
         self.assertEqual(rows[0]["beam_status"], "LEARNING")
         self.assertTrue(all(not r["beam_track"] for r in rows[80:]))
 
+    def test_mirror_table_pairs_front_and_back(self):
+        stand = array_layout.field_stand_1217()
+        pos, speed = array_geometry(30.0, stand)
+        fan = beamfan.BeamFan(pos, speed, stand)
+        names = list(beamfan.BOARDS)
+        mp, mb = fan.mirror
+
+        def partner(plate, az, el):
+            j = fan.plates[plate]["dirs"].index((float(az), float(el)))
+            return names[mp[names.index(plate), j]], fan.plates[names[mp[names.index(plate), j]]]["dirs"][mb[names.index(plate), j]]
+
+        # C9 faces 0, B2 120 and A8 240: 300 on A8 and 60 on B2 are the back images of 0 on C9.
+        self.assertEqual(partner("A8", 300, 0), ("C9", (0.0, 0.0)))
+        self.assertEqual(partner("B2", 60, 20), ("C9", (0.0, 20.0)))
+        self.assertEqual(partner("C9", 0, 0)[1][0], 180.0)
+        self.assertTrue((mp >= 0).all())
+
+    def test_back_image_does_not_form_a_track(self):
+        """Source straight ahead of C9, heard 13 dB weaker through the backs of A8 and B2."""
+        stand = array_layout.field_stand_1217()
+        pos, speed = array_geometry(30.0, stand)
+        fan = beamfan.BeamFan(pos, speed, stand)
+        det = beamfan.BeamDetector(fan, stand, background=None, learn_s=0.0)
+        for hop in range(24):
+            s = self.rng.integers(1 << 30)
+            blocks = {}
+            for k in beamfan.BOARDS:
+                level = 100 if k == "C9" else 100 * 10 ** (-13 / 20)
+                blocks[k] = plane_wave(pos[k], speed, 0, 0, beamfan.HOP, np.random.default_rng(s), level=level)
+                blocks[k] = blocks[k] + 300 * self.rng.standard_normal(blocks[k].shape)
+            row = det.update(blocks, (hop + 1) * 0.5)
+        self.assertTrue(row["beam_track"], row)
+        self.assertEqual(row["beam_plate"], "C9")
+        self.assertLess(abs(beamfan.wrap180(row["beam_azimuth_deg"])), 10)
+
     def test_update_time_budget(self):
         det = beamfan.BeamDetector(self.fan, self.layout, background=None, learn_s=0.0)
         blocks = {k: self.rng.standard_normal((beamfan.HOP, 128)).astype(np.float32) for k in beamfan.BOARDS}
@@ -118,3 +153,49 @@ class BeamFanTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BeamDecisionTest(unittest.TestCase):
+    def row(self, present=True, el=0.0, status="READY"):
+        return dict(beam_status=status, beam_present=present, beam_elevation_deg=el if present else None)
+
+    def test_decision_is_hybrid_by_default(self):
+        d = beamfan.BeamDecision()
+        self.assertEqual(d.update(self.row(el=20.0), 1.0, False), (False, "beam track only, no alarm"))
+        self.assertEqual(d.update(self.row(el=0.0), 1.5, True), (True, "Hybrid + beam track"))
+
+    def test_elevated_track_alarm_when_enabled(self):
+        d = beamfan.BeamDecision(min_elevation=10.0)
+        self.assertEqual(d.update(self.row(el=20.0), 1.0, False), (True, "elevated track"))
+        self.assertEqual(d.update(self.row(el=0.0), 1.5, False), (False, "beam track only, no alarm"))
+
+    def test_min_elevation_from_environment(self):
+        import os
+        old = os.environ.get("SKYEAR_BEAM_MIN_ELEVATION")
+        try:
+            os.environ["SKYEAR_BEAM_MIN_ELEVATION"] = "15"
+            self.assertEqual(beamfan.BeamDecision.from_env().min_elevation, 15.0)
+            os.environ["SKYEAR_BEAM_MIN_ELEVATION"] = "off"
+            self.assertIsNone(beamfan.BeamDecision.from_env().min_elevation)
+        finally:
+            if old is None:
+                os.environ.pop("SKYEAR_BEAM_MIN_ELEVATION", None)
+            else:
+                os.environ["SKYEAR_BEAM_MIN_ELEVATION"] = old
+
+    def test_not_ready_defers(self):
+        d = beamfan.BeamDecision()
+        self.assertEqual(d.update(self.row(status="LEARNING"), 1.0, True), (None, None))
+        self.assertEqual(d.update(self.row(present=False), 2.0, True), (True, "Hybrid"))
+        self.assertEqual(d.update(self.row(present=False), 3.0, False), (False, None))
+
+    def test_never_removes_a_hybrid_detection(self):
+        d = beamfan.BeamDecision()
+        self.assertEqual(d.update(self.row(present=True, el=0.0), 1.0, True), (True, "Hybrid + beam track"))
+        self.assertEqual(d.update(self.row(present=False), 1.5, True), (True, "Hybrid"))
+
+    def test_any_elevated_track_counts(self):
+        d = beamfan.BeamDecision(min_elevation=10.0)
+        row = self.row(el=0.0)
+        row["beam_tracks"] = [dict(elevation_deg=0.0), dict(elevation_deg=20.0)]
+        self.assertEqual(d.update(row, 1.0, False), (True, "elevated track"))
