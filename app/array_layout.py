@@ -16,6 +16,28 @@ def factory():
     layout=json.loads((ROOT/'jetson'/'layout.json').read_text())
     return {n:{k:float(layout['arrays'][n].get(k,0.)) for k in FIELDS} for n in NAMES}
 
+# Stand as recorded on 17 Dec 2026 (collector setup.json) and in the older DroneDetector layout.json:
+# C9 faces forward, B2 and A8 follow 120 and 240 degrees clockwise, 0.52 m from the centre, 1.3 m high.
+# Its clockwise plate order is the reverse of the factory file (A8, B2, C9).
+FIELD_1217={'C9':(0.,.52,1.3,0.),'B2':(.45,-.26,1.3,120.),'A8':(-.45,-.26,1.3,240.)}
+
+def field_stand_1217():
+    return {n:dict(x_m=v[0],forward_m=v[1],height_m=v[2],yaw_deg=v[3],tilt_deg=0.,roll_deg=0.)
+            for n,v in ((n,FIELD_1217[n]) for n in NAMES)}
+
+def facing_problems(layout,tolerance=30.):
+    """Plates whose yaw does not point away from the stand centre, which suggests swapped plate names."""
+    cx=sum(layout[n]['x_m'] for n in NAMES)/len(NAMES)
+    cy=sum(layout[n]['forward_m'] for n in NAMES)/len(NAMES)
+    out=[]
+    for n in NAMES:
+        dx,dy=layout[n]['x_m']-cx,layout[n]['forward_m']-cy
+        if math.hypot(dx,dy)<.05:continue
+        bearing=math.degrees(math.atan2(dx,dy))%360
+        off=abs((layout[n]['yaw_deg']-bearing+180)%360-180)
+        if off>tolerance:out.append((n,layout[n]['yaw_deg'],round(bearing)))
+    return out
+
 def values(layout):
     return [layout[n][k] for n in NAMES for k in FIELDS]
 
@@ -83,8 +105,12 @@ def message(layout):
     note=' · '.join(f"{n} {layout[n]['yaw_deg']:g}°" for n in NAMES)
     if max(abs(math.sin(a-b)) for a in axes for b in axes)<.15:
         note+='  \nNearly parallel faces can cause front/back ambiguity.'
+    for n,yaw,bearing in facing_problems(layout):
+        note+=f'  \n{n} faces {yaw:g}° but sits at {bearing}° from the stand centre. Check that the plate names match the physical plates.'
     if layout!=factory():
         note+='  \nCustom layout uses the mathematical bearing estimator. The original DSP profile is calibrated for the factory layout only.'
+    else:
+        note+='  \nThe 17 Dec field stand had the reverse plate order (C9 0°, B2 120°, A8 240°). Confirm which plate faces forward on your stand.'
     return note
 
 def editor(gr):
@@ -109,6 +135,7 @@ def editor(gr):
                     show=gr.Button('Preview layout')
                     apply=gr.Button('Save for next run',variant='primary')
                     restore=gr.Button('Load factory values')
+                    stand=gr.Button('Load 17 Dec field stand')
             with gr.Column(scale=1):
                 diagram=gr.HTML(preview(layout))
                 note=gr.Markdown(status)
@@ -134,3 +161,7 @@ def editor(gr):
         show.click(lambda *v:update(False,*v),controls,[diagram,note],queue=False)
         apply.click(lambda *v:update(True,*v),controls,[diagram,note],queue=False)
         restore.click(defaults,None,[*controls,diagram,note],queue=False)
+        def field():
+            x=field_stand_1217()
+            return [*values(x),preview(x),'17 Dec field stand preview. Save to use it. '+message(x)]
+        stand.click(field,None,[*controls,diagram,note],queue=False)
