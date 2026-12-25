@@ -22,6 +22,10 @@ Each archive includes the model weights, CPU runtime, browser UI, temperature co
 
 The [new architecture, array setup and matched results](docs/FIELD_TRIAL.md) cover the 6,720 additional sequences, including the fresh generator and simulated 400 m comparisons. Hybrid stays the default. Field logs a paired comparison and can suppress weak alerts. Both models missed many faint examples and still alerted on generator mixtures.
 
+## Beam fan (experimental)
+
+The [beam fan design and 17 Dec 2026 evaluation](docs/BEAMFAN.md) describes the SkyEar 8 Beam preset, the 17 Dec field-stand layout, and the site tools in `tools/` (microphone gain balance, geometry scale check, site background).
+
 ## First run
 
 1. Open the extracted `SkyEar360` folder. Run the check first. Leave the launcher open. The app uses [a local browser window](http://127.0.0.1:7864). Audio and model inference stay on the device.
@@ -36,6 +40,7 @@ The [new architecture, array setup and matched results](docs/FIELD_TRIAL.md) cov
 - **SkyEar 8 Field** combines the original Hybrid score with a new boosted classifier. It is experimental. Both Field and Hybrid write both decisions to the same local log.
 - **SkyEar 8 Traffic** checks for extra acoustic support on noisy roads. It reduced nuisance alerts in the simulated challenge but also delayed some real signals.
 - **SkyEar 8** is the original eight-network reference used in the December array trials. It remains available for comparison with the same geometry, UI and manual temperature.
+- **SkyEar 8 Beam** is experimental. It steers 27 beams per plate, 81 in all, on all 128 microphones, keeps a background level for each direction and tracks up to three directions that persist for several seconds. Its alarms are Hybrid's. It adds bearings for up to three sources and logs every track, so trials can measure what the beam fan sees. On 17 Dec it pointed at the hexa to 150 m, while the existing direction finder pointed at the generator. See [the beam fan](docs/BEAMFAN.md) for the design, the 17 Dec 2026 results and the site calibration tools.
 
 ## Measurements
 
