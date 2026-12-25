@@ -17,7 +17,8 @@ from presence_worker import BOARDS, HEADER, TEMP_ID, temperature_c
 ROOT = Path(__file__).resolve().parent
 PRESET = "SkyEar 8 Hybrid"
 FIELD = "SkyEar 8 Field"
-PRESETS = [PRESET, "SkyEar 8 Traffic", "SkyEar 8", FIELD]
+BEAM = "SkyEar 8 Beam"
+PRESETS = [PRESET, "SkyEar 8 Traffic", "SkyEar 8", FIELD, BEAM]
 ANGLE_DEMO = "Angle check · synthetic · 60° / +20°"
 DEMO = "Rotor demo · 24 s"
 SERVER = "This PC · CPU"
@@ -25,7 +26,7 @@ STOP = object()
 
 
 def command(mode, device, selected, temp=32., v2=True):
-    version = v2 if v2 in ("field","traffic") else "v2" if v2 else "v1"
+    version = v2 if v2 in ("field","traffic","beam") else "v2" if v2 else "v1"
     temp = temperature_c(temp)
     if device != SERVER or mode not in ("live","recording","hover","hover-fast","angle","angle-fast"):
         raise ValueError("Invalid local model configuration.")
@@ -202,7 +203,7 @@ class Session:
             raise ValueError("Select at least one array.")
         if self.mode == "live":
             validate_route(self.ips)
-        version={PRESET:True, "SkyEar 8 Traffic":"traffic", "SkyEar 8":False, FIELD:"field"}[self.preset]
+        version={PRESET:True, "SkyEar 8 Traffic":"traffic", "SkyEar 8":False, FIELD:"field", BEAM:"beam"}[self.preset]
         cmd=command(self.mode,self.device,self.ips,self.temperature,version)
         import array_layout
         # Each worker owns one immutable snapshot, including temperature rebuilds.

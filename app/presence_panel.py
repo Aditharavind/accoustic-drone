@@ -10,7 +10,7 @@ from presence_client import ANGLE_DEMO, PRESET, PRESETS, SERVER, DEMO, Session, 
 
 DEMOS = [DEMO, ANGLE_DEMO]
 LABELS = ["unknown", "background", "car", "bus", "truck", "motorcycle", "scooter", "auto-rickshaw", "phone music", "machinery", "generator", "drone + generator", "drone", "multi"]
-NOTE = ("SkyEar 8 runs locally. Hybrid adds whine and spectral change. Field tests a new classifier trained with generator noise. Both use repeated confirmation, traffic filtering and "
+NOTE = ("SkyEar 8 runs locally. Hybrid adds whine and spectral change. Field tests a new classifier trained with generator noise. Beam (experimental) steers 81 beams and tracks a source over several seconds. Hybrid and Field use repeated confirmation, traffic filtering and "
         "Kalman smoothing. Angles describe sound relative to the saved forward axis. The original DSP and math engine can request review without raising an alarm.")
 HEAD = """
 <script>
@@ -99,6 +99,14 @@ def banner(row):
         message = "SkyEar 8 only. Hybrid offline. " + message
     if row.get('steady_low_bearing'):
         message="Repeated low bearing. Verify the source before using this direction."
+    beam = row.get("beam_status")
+    if beam == "LEARNING":
+        message = "Beam fan learning the site background, Hybrid decides meanwhile · " + message
+    elif beam in ("ERROR", "TIMEOUT"):
+        message = f"Beam fan {beam.lower()}, Hybrid decides · " + message
+    if row.get("beam_track"):
+        message = (f"Beam track {row['beam_azimuth_deg']:.0f}° · elevation {row['beam_elevation_deg']:.0f}° · "
+                   f"{row['beam_plate']} · {row['beam_track_s']:.0f} s · {row['beam_class']} · ") + message
     if row["state"]=="DEGRADED":
         message = "Reduced coverage · " + message
     detail = f'{mode} · {row["arrays_used"]}/3 arrays · {row["state"]} · {message}'
@@ -145,6 +153,13 @@ def summary(rows):
         count=sum(r["whine_status"]=="PERSISTENT" for r in monitored)
         added=sum(bool(r.get('additional_detection')) for r in monitored)
         location+=f" · Sustained tone on {count}/{len(monitored)} updates · {added} extra hybrid updates"
+    beamed = [r for r in usable if r.get("beam_status") == "READY"]
+    if beamed:
+        tracks = [r for r in beamed if r.get("beam_track")]
+        agree = sum(bool(r.get("beam_present")) == bool(r.get("hybrid_decision")) for r in beamed)
+        location += f" · Beam track on {len(tracks)}/{len(beamed)} ready updates · Hybrid agrees on {agree}/{len(beamed)}"
+        if tracks:
+            location += f" · last beam bearing {tracks[-1]['beam_azimuth_deg']:.0f}°"
     starts = sum(r["alarm_onset"] for r in usable)
     return (f"### {verdict}\n\n{len(positive)}/{len(usable)} usable updates active · "
             f"{starts} alert start{'s' if starts != 1 else ''} · {len(rows)-len(usable)} unavailable updates · {reviews} review updates{location}")

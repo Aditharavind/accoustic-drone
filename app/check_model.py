@@ -51,6 +51,16 @@ def test():
         if any((r['hybrid_present'],r['field_present'])!=expected for r in (h,f)):
             raise RuntimeError('Live comparison differs from standalone replay')
     print("PASS  | Field model and matched Hybrid/Field comparison logs")
+    beam=list(Session(SERVER,dict.fromkeys(BOARDS),ANGLE_DEMO,preset="SkyEar 8 Beam").rows())
+    ready=[r for r in beam if r['state'] in ('OK','DEGRADED')]
+    if not ready or not all(r['preset']=="SkyEar 8 Beam" and r.get('beam_status') in ('LEARNING','READY','WARMING') for r in ready):
+        raise RuntimeError('Beam fan did not run on the 3 x 128 channel angle test')
+    if any(r['drone_present']!=r['hybrid_decision'] for r in ready if r['beam_status']!='READY'):
+        raise RuntimeError('Beam preset must keep the Hybrid decision while learning')
+    slow=max(r['beam_ms'] for r in ready)
+    if slow>400:
+        raise RuntimeError('Beam fan too slow: %.0f ms per update' % slow)
+    print("PASS  | Experimental Beam preset | %d updates | slowest beam update %.0f ms" % (len(ready),slow))
     print("Software checks only. Verify physical orientation, range and processing time on site.")
 
 if __name__=="__main__":test()

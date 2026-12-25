@@ -41,7 +41,7 @@ def main():
             assert not z.testzip()
             assert len(z.namelist())==len(set(k.lower() for k in z.namelist()))
             assert z.read('SkyEar360/SkyEar360.bat').startswith(b'@echo off')
-            for member in ('hybrid.json','field.json','array_layout.py','field_model.py'):
+            for member in ('hybrid.json','field.json','array_layout.py','field_model.py','beamfan.py','tracker.py'):
                 assert 'SkyEar360/'+member in z.namelist()
     else:
         assert (rt/'python/bin/python3').exists()

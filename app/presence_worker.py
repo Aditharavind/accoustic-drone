@@ -90,11 +90,12 @@ def packets(source, real_time):
 
 class WhineChannel:
     """Auxiliary scores and temporal voting for a selected presence preset."""
-    def __init__(self, enabled, detector, traffic=False, field=False):
+    def __init__(self, enabled, detector, traffic=False, field=False, beam=False):
         self.fusion=None
         self.status="OFF"
         self.monitor=None
-        self.preset="SkyEar 8 Field" if field else "SkyEar 8 Traffic" if traffic else "SkyEar 8 Hybrid" if enabled else "SkyEar 8"
+        self.preset=("SkyEar 8 Beam" if beam else "SkyEar 8 Field" if field else "SkyEar 8 Traffic" if traffic
+                     else "SkyEar 8 Hybrid" if enabled else "SkyEar 8")
         self.disabled="DISABLED"
         if enabled:
             try:
@@ -139,6 +140,54 @@ class WhineChannel:
             self.disabled=row["whine_status"]="ERROR"
 
 
+class BeamChannel:
+    """Experimental beam fan (SkyEar 8 Beam). Runs after the primary alarm inside a time guard.
+
+    While the beam fan is learning or unavailable, the Hybrid decision stays in charge, so the preset
+    is never blind. Once ready, the beam track decides and Hybrid is kept as hybrid_decision.
+    """
+    def __init__(self, enabled, layout, temperature):
+        self.detector=None
+        self.status="OFF"
+        self.last=False
+        if not enabled:
+            return
+        try:
+            from beamfan import BeamDetector
+            self.detector=BeamDetector.create(layout,temperature)
+            self.status="READY"
+        except Exception as exc:
+            print("Beam fan unavailable:",exc,file=sys.stderr,flush=True)
+            self.status="ERROR"
+
+    def observe(self, row, boards, stats, end, started):
+        if self.status=="OFF":
+            return
+        row["hybrid_decision"]=row.get("drone_present")
+        if self.detector is None:
+            row.update(beam_status=self.status,beam_present=None)
+            return
+        if started is not None and time.monotonic()-started>.40:
+            row.update(beam_status="TIMEOUT",beam_present=None)
+            return
+        from beamfan import HOP
+        blocks={k:(board.latest(HOP) if stats.get(k,{}).get("status") in ("OK","LOSSY") else None)
+                for k,board in zip(BOARDS,boards)}
+        try:
+            out=self.detector.update(blocks,end)
+        except Exception as exc:
+            print("Beam fan disabled:",exc,file=sys.stderr,flush=True)
+            self.detector=None
+            self.status="ERROR"
+            row.update(beam_status="ERROR",beam_present=None)
+            return
+        row.update(out)
+        if out["beam_present"] is not None and row.get("drone_present") is not None:
+            row["drone_present"]=out["beam_present"]
+            row["alarm_onset"]=bool(out["beam_present"] and not self.last)
+            self.last=out["beam_present"]
+
+
 def main():
     root = Path(sys.argv[1]).resolve()
     real_time = sys.argv[2] == "live"
@@ -163,11 +212,12 @@ def main():
     from acoustics import Climate
     temp = temperature_c(sys.argv[4] if len(sys.argv)>4 else 32.)
     version=sys.argv[5] if len(sys.argv)>5 else "v2"
-    if version not in ("v1","v2","traffic","field"):
+    if version not in ("v1","v2","traffic","field","beam"):
         raise ValueError("Unknown offline preset")
-    whine=WhineChannel(version!="v1",model,traffic=version=="traffic",field=version=="field")
+    whine=WhineChannel(version!="v1",model,traffic=version=="traffic",field=version=="field",beam=version=="beam")
     import array_layout
     layout=array_layout.decode(json.loads(sys.argv[6])) if len(sys.argv)>6 else array_layout.factory()
+    beam=BeamChannel(version=="beam",layout,temp)
     climate = Climate(temp,layout)
     review = Review()
     source = sys.stdin.buffer
@@ -236,12 +286,18 @@ def main():
         else:
             whine.observe(row,arrays,end)
         whine.combine(row,inputs,end)
+        if row["state"] in ("OK","DEGRADED"):
+            beam.observe(row,boards,stats,end,started if real_time else None)
+        elif beam.status!="OFF":
+            row.update(hybrid_decision=row.get("drone_present"),beam_status="UNAVAILABLE",beam_present=None)
         elapsed = time.monotonic() - started
         if real_time and elapsed > .5:
             extra = empty()
             row = unknown(end, "Processing deadline missed")
             whine.observe(row,arrays,end)
             whine.combine(row,None,end)
+            if beam.status!="OFF":
+                row.update(beam_status="TIMEOUT",beam_present=None)
             state.reset()
         applied = analysis.temperature if analysis is not None else None
         row.update(array_layout=layout,temperature_c=applied, requested_temperature_c=climate.target,
