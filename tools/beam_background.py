@@ -30,8 +30,22 @@ def pick_layout(name):
     raise SystemExit("layout must be factory, field1217 or saved")
 
 
-def background_from(session, layout, temperature=30.0, start=0.0, end=None, gains_path=beamfan.GAINS_FILE):
-    det = beamfan.BeamDetector.create(layout, temperature, background_path="-", gains_path=gains_path, learn_s=0.0)
+def background_from(session, layout, temperature=30.0, start=0.0, end=None, gains_path=beamfan.GAINS_FILE,
+                    mvdr=True, diag_load=beamfan.MVDR_DIAG_LOAD):
+    det = beamfan.BeamDetector.create(layout, temperature, background_path="-", gains_path=gains_path,
+                                      learn_s=0.0, use_mvdr=mvdr, diag_load=diag_load)
+    if mvdr:
+        cov_sums = {n: None for n in beamfan.BOARDS}
+        cov_counts = {n: 0 for n in beamfan.BOARDS}
+        for _, blocks in hops(session, start, end):
+            for name in beamfan.BOARDS:
+                blk = blocks.get(name)
+                if blk is None or len(blk) < beamfan.NFFT:
+                    continue
+                _, _, _, cov, nf = det.fan.measure(name, blk, return_cov=True)
+                cov_sums[name] = cov if cov_sums[name] is None else (cov_sums[name] + cov)
+                cov_counts[name] += nf
+        det.fan.fit_mvdr(cov_sums, cov_counts, diag_load=diag_load)
     longs, shorts = [], []
     for t, blocks in hops(session, start, end):
         det.update(blocks, t)
@@ -47,7 +61,8 @@ def background_from(session, layout, temperature=30.0, start=0.0, end=None, gain
     det.spread_short = np.maximum(np.nanpercentile(shorts, 95, axis=0) - det.base, 1.5)
     if not np.isfinite(det.base).all():
         raise SystemExit("A plate had no usable audio in this segment.")
-    return det.background(f"{Path(session).name} {start:g}-{end if end is not None else 'end'} s"), len(longs)
+    data = det.background(f"{Path(session).name} {start:g}-{end if end is not None else 'end'} s")
+    return data, len(longs), det.fan.export_mvdr_weights()
 
 
 def main():
@@ -57,16 +72,18 @@ def main():
     ap.add_argument("--temperature", type=float, default=30.0)
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--end", type=float, default=None)
+    ap.add_argument("--no-mvdr", action="store_true", help="keep delay-and-sum weights instead of background MVDR")
     ap.add_argument("--out", default=str(beamfan.BACKGROUND_FILE))
     args = ap.parse_args()
-    data, n = background_from(args.session, pick_layout(args.layout), args.temperature, args.start, args.end)
-    beamfan.save_background(args.out, data)
+    data, n, mvdr_w = background_from(args.session, pick_layout(args.layout), args.temperature, args.start, args.end,
+                                      mvdr=not args.no_mvdr)
+    beamfan.save_background(args.out, data, mvdr_weights=mvdr_w)
     for name in beamfan.BOARDS:
         v = np.asarray(data["baseline_db"][name])
         sp = np.asarray(data["spread_long_db"][name])
         print(f"{name}: beam background median {np.median(v):.1f} dB, range {v.min():.1f} to {v.max():.1f} dB; "
               f"variability (p95 above median) {np.median(sp):.1f} dB, max {sp.max():.1f} dB")
-    print(f"Saved {args.out} from {n} windows")
+    print(f"Saved {args.out} from {n} windows (MVDR={'on' if mvdr_w else 'off'})")
 
 
 if __name__ == "__main__":

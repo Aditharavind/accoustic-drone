@@ -150,6 +150,64 @@ class BeamFanTest(unittest.TestCase):
             moved["A8"]["yaw_deg"] += 10
             self.assertIsNone(beamfan.load_background(path, moved))
 
+    def test_mvdr_nulls_steady_interferer_and_preserves_target(self):
+        fan = beamfan.BeamFan(self.positions, self.speed, self.layout)
+        yaw = self.layout["C9"]["yaw_deg"]
+        interf_az = (yaw + 30) % 360
+        target_az = (yaw - 30) % 360
+        cov_sum, count = None, 0
+        for _ in range(12):
+            bg = plane_wave(self.positions["C9"], self.speed, interf_az, 0, beamfan.HOP, self.rng, level=1200, noise=100)
+            _, _, _, cov, nf = fan.measure("C9", bg, return_cov=True)
+            cov_sum = cov if cov_sum is None else cov_sum + cov
+            count += nf
+        # Measure interferer leakage in the target beam before MVDR (delay-and-sum)
+        j_target = fan.plates["C9"]["dirs"].index((float(target_az), 0.0))
+        test_interf = plane_wave(self.positions["C9"], self.speed, interf_az, 0, beamfan.HOP, self.rng, level=1200, noise=100)
+        bp_das, _, _ = fan.measure("C9", test_interf)
+        self.assertTrue(fan.fit_mvdr({"C9": cov_sum}, {"C9": count}, diag_load=0.01))
+        self.assertTrue(fan.mvdr_active)
+        bp_mvdr, _, _ = fan.measure("C9", test_interf)
+        # Interferer power leaking into target beam drops substantially under MVDR
+        null_db = 10 * np.log10(bp_das[j_target] / max(bp_mvdr[j_target], 1e-20))
+        self.assertGreater(null_db, 10.0, f"Expected >10 dB MVDR nulling, got {null_db:.1f} dB")
+        # Target at target_az still keeps unity distortionless gain
+        test_target = plane_wave(self.positions["C9"], self.speed, target_az, 0, beamfan.HOP, self.rng, level=1000, noise=0)
+        bp_t, _, mic_t = fan.measure("C9", test_target)
+        self.assertGreater(10 * np.log10(bp_t[j_target] / mic_t), -1.5)
+
+    def test_steer_audio_recovers_offaxis_128mic_array_gain(self):
+        fan = beamfan.BeamFan(self.positions, self.speed, self.layout)
+        yaw = self.layout["C9"]["yaw_deg"]
+        off_az = (yaw + 45) % 360
+        j_off = fan.plates["C9"]["dirs"].index((float(off_az), 0.0))
+        # Pure off-axis signal + noise: broadside mean attenuates off-axis, steered 128-mic recovers it
+        sig = plane_wave(self.positions["C9"], self.speed, off_az, 0, beamfan.HOP, self.rng, level=1000, noise=0)
+        broadside_rms = float(np.std(sig.mean(1)))
+        steered_rms = float(np.std(fan.steer_audio("C9", sig, j_off)))
+        gain_db = 20 * np.log10(steered_rms / max(broadside_rms, 1e-12))
+        self.assertGreater(gain_db, 10.0, f"Expected >10 dB off-axis steering gain over broadside, got {gain_db:.1f} dB")
+
+    def test_mvdr_sidecar_round_trip(self):
+        fan = beamfan.BeamFan(self.positions, self.speed, self.layout)
+        covs, counts = {}, {}
+        for k in beamfan.BOARDS:
+            blk = self.rng.standard_normal((beamfan.HOP, 128)) * 200
+            _, _, _, cov, nf = fan.measure(k, blk, return_cov=True)
+            covs[k], counts[k] = cov, nf
+        self.assertTrue(fan.fit_mvdr(covs, counts))
+        det = beamfan.BeamDetector(fan, self.layout, background=None, learn_s=0.0)
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bg.json"
+            beamfan.save_background(path, det.background("mvdr-test"), mvdr_weights=fan.export_mvdr_weights())
+            loaded = beamfan.load_background(path, self.layout)
+            self.assertIsNotNone(loaded)
+            self.assertIn("mvdr_weights", loaded)
+            fan2 = beamfan.BeamFan(self.positions, self.speed, self.layout)
+            det2 = beamfan.BeamDetector(fan2, self.layout, background=loaded)
+            self.assertTrue(det2.fan.mvdr_active)
+            np.testing.assert_allclose(det2.fan.plates["C9"]["w"], fan.plates["C9"]["w"])
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -199,3 +257,8 @@ class BeamDecisionTest(unittest.TestCase):
         row = self.row(el=0.0)
         row["beam_tracks"] = [dict(elevation_deg=0.0), dict(elevation_deg=20.0)]
         self.assertEqual(d.update(row, 1.0, False), (True, "elevated track"))
+
+    def test_steered_360_hybrid_raises_alarm(self):
+        d = beamfan.BeamDecision()
+        self.assertEqual(d.update(self.row(present=False), 1.0, False, steered_present=True), (True, "Steered 360° Hybrid"))
+        self.assertEqual(d.update(self.row(present=True), 1.5, False, steered_present=True), (True, "Steered 360° Hybrid + beam track"))

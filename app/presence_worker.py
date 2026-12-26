@@ -143,37 +143,90 @@ class WhineChannel:
 class BeamChannel:
     """Experimental beam fan (SkyEar 8 Beam). Runs after the primary alarm inside a time guard.
 
-    The alarm is Hybrid's (kept as hybrid_decision); the beam fan adds bearings and tracks. Optional
-    elevated-track alarms (SKYEAR_BEAM_MIN_ELEVATION) apply only once the beam fan is ready.
+    Runs 81 steered 128-mic beams (with background-covariance MVDR nulling) across all 360 degrees,
+    synthesizes each plate's best steered 128-mic waveform into ch0 for the Hybrid/Whine neural
+    ensemble, and combines broadside Hybrid + 360° steered Hybrid (never dropping a Hybrid alert).
     """
-    def __init__(self, enabled, layout, temperature):
+    def __init__(self, enabled, layout, temperature, model=None, state_cls=None):
         self.detector=None
         self.status="OFF"
         self.last=False
+        self.model=model
+        self.steered_state=None
+        self.steered_whine=None
         if not enabled:
             return
         try:
             from beamfan import BeamDecision, BeamDetector
             self.detector=BeamDetector.create(layout,temperature)
             self.decision=BeamDecision.from_env()
+            if model is not None and state_cls is not None:
+                self.steered_state=state_cls(model.config)
+                self.steered_whine=WhineChannel(True,model,beam=True)
             self.status="READY"
         except Exception as exc:
             print("Beam fan unavailable:",exc,file=sys.stderr,flush=True)
             self.status="ERROR"
 
-    def observe(self, row, boards, stats, end, started):
+    def reset_steered(self):
+        if self.steered_state is not None:
+            self.steered_state.reset()
+        if self.steered_whine is not None and self.steered_whine.monitor is not None:
+            self.steered_whine.monitor.reset()
+        if self.steered_whine is not None and self.steered_whine.fusion is not None:
+            self.steered_whine.fusion.reset()
+
+    def observe(self, row, boards, stats, end, started, arrays=None):
         if self.status=="OFF":
             return
         row["hybrid_decision"]=row.get("drone_present")
         try:
-            self._observe(row, boards, stats, end, started)
+            self._observe(row, boards, stats, end, started, arrays)
         finally:
             # Follow the final decision on every row, so an alarm that started while the beam fan was
             # learning or unavailable is not reported as a new onset when it becomes ready.
             if row.get("drone_present") is not None:
                 self.last=bool(row["drone_present"])
 
-    def _observe(self, row, boards, stats, end, started):
+    def _score_steered(self, boards, arrays, end, started):
+        """Feed each healthy plate's 128-mic steered (+ MVDR) beam into ch0 of Hybrid + Whine."""
+        if self.model is None or self.steered_state is None or arrays is None:
+            return False, {}
+        if started is not None and time.monotonic()-started>.36:
+            return False, dict(beam_steered_status="TIMEOUT")
+        import numpy as np
+        steered_arrays = []
+        steered_dirs = {}
+        for k, board, arr in zip(BOARDS, boards, arrays):
+            if arr is None:
+                steered_arrays.append(None)
+                continue
+            raw = board.latest(len(arr))
+            if raw is None or len(raw) < len(arr):
+                steered_arrays.append(arr)
+                continue
+            b_idx = int(self.detector.best_beams.get(k, 4))
+            az, el = self.detector.fan.plates[k]["dirs"][b_idx]
+            steered_dirs[k] = [round(az, 1), round(el, 1)]
+            ch0 = self.detector.fan.steer_audio(k, raw, b_idx)
+            s_arr = np.array(arr, copy=True)
+            s_arr[:, 0] = np.clip(ch0, -32768.0, 32767.0).astype(s_arr.dtype)
+            steered_arrays.append(s_arr)
+        srow, sinputs = classify(self.model, self.steered_state, end, steered_arrays)
+        if self.steered_whine is not None:
+            self.steered_whine.observe(srow, steered_arrays, end)
+            self.steered_whine.combine(srow, sinputs, end)
+        steered_present = bool(srow.get("drone_present"))
+        meta = dict(
+            beam_steered_status="READY",
+            beam_steered_present=steered_present,
+            beam_steered_score=srow.get("fusion_score"),
+            beam_steered_whine=srow.get("whine_score"),
+            beam_steered_dirs=steered_dirs,
+        )
+        return steered_present, meta
+
+    def _observe(self, row, boards, stats, end, started, arrays=None):
         if self.detector is None:
             row.update(beam_status=self.status,beam_present=None)
             return
@@ -192,7 +245,17 @@ class BeamChannel:
             row.update(beam_status="ERROR",beam_present=None)
             return
         row.update(out)
-        decided,support=self.decision.update(out,end,bool(row.get("drone_present")))
+        steered_present = False
+        if out.get("beam_status") == "READY":
+            try:
+                steered_present, smeta = self._score_steered(boards, arrays, end, started)
+                row.update(smeta)
+            except Exception as exc:
+                row.update(beam_steered_status="ERROR", beam_steered_present=None)
+                print("Steered 360 model scoring error:", exc, file=sys.stderr, flush=True)
+        else:
+            self.reset_steered()
+        decided,support=self.decision.update(out,end,bool(row.get("drone_present")),steered_present=steered_present)
         row.update(beam_decision=decided,beam_support=support)
         if decided is not None and row.get("drone_present") is not None:
             row["drone_present"]=decided
@@ -228,7 +291,7 @@ def main():
     whine=WhineChannel(version!="v1",model,traffic=version=="traffic",field=version=="field",beam=version=="beam")
     import array_layout
     layout=array_layout.decode(json.loads(sys.argv[6])) if len(sys.argv)>6 else array_layout.factory()
-    beam=BeamChannel(version=="beam",layout,temp)
+    beam=BeamChannel(version=="beam",layout,temp,model=model,state_cls=DecisionState)
     climate = Climate(temp,layout)
     review = Review()
     source = sys.stdin.buffer
@@ -298,8 +361,9 @@ def main():
             whine.observe(row,arrays,end)
         whine.combine(row,inputs,end)
         if row["state"] in ("OK","DEGRADED"):
-            beam.observe(row,boards,stats,end,started if real_time else None)
+            beam.observe(row,boards,stats,end,started if real_time else None,arrays=arrays)
         elif beam.status!="OFF":
+            beam.reset_steered()
             row.update(hybrid_decision=row.get("drone_present"),beam_status="UNAVAILABLE",beam_present=None)
         elapsed = time.monotonic() - started
         if real_time and elapsed > .5:

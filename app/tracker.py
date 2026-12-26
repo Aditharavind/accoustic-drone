@@ -27,6 +27,43 @@ def _diff(a, b):
     return (np.asarray(a, float) - b + 180.0) % 360.0 - 180.0
 
 
+class AzimuthKalman:
+    """2-state constant-velocity circular Kalman filter [theta_deg, theta_dot_deg_s] (EchoHawk Sec. 7)."""
+
+    def __init__(self, q_pos=4.0, q_vel=25.0, r_meas=64.0):
+        self.q_pos, self.q_vel, self.r_meas = float(q_pos), float(q_vel), float(r_meas)
+        self.x = None
+        self.P = None
+        self.last_t = None
+
+    def reset(self):
+        self.x = None
+        self.P = None
+        self.last_t = None
+
+    def update(self, az_deg, now):
+        az = float(az_deg) % 360.0
+        if self.x is None or self.last_t is None or now <= self.last_t:
+            self.x = np.array([az, 0.0], float)
+            self.P = np.diag([self.r_meas, 100.0])
+            self.last_t = float(now)
+            return az, 0.0
+        dt = max(float(now) - self.last_t, 1e-3)
+        self.last_t = float(now)
+        F = np.array([[1.0, dt], [0.0, 1.0]], float)
+        Q = np.array([[self.q_pos * dt, 0.0], [0.0, self.q_vel * dt]], float)
+        x_pred = F @ self.x
+        x_pred[0] %= 360.0
+        P_pred = F @ self.P @ F.T + Q
+        innov = float(_diff(az, x_pred[0]))
+        S = P_pred[0, 0] + self.r_meas
+        K = P_pred[:, 0] / S
+        self.x = x_pred + K * innov
+        self.x[0] %= 360.0
+        self.P = (np.eye(2) - np.outer(K, np.array([1.0, 0.0]))) @ P_pred
+        return float(self.x[0]), float(self.x[1])
+
+
 class Tracker:
     def __init__(self, hop_s=0.5, window=10, need=6, release=3, tol_deg=25.0,
                  low_fast_deg_s=20.0):
@@ -36,12 +73,14 @@ class Tracker:
         self.confirmed = False
         self.started = None
         self.direction = None
+        self.kalman = AzimuthKalman()
 
     def reset(self):
         self.hist.clear()
         self.confirmed = False
         self.started = None
         self.direction = None
+        self.kalman.reset()
 
     def update(self, hits, now):
         best = max(hits, key=lambda h: h["score"]) if hits else None
@@ -52,16 +91,23 @@ class Tracker:
                 best = max(near, key=lambda h: h["score"])
         self.hist.append(dict(best, t=now) if best else None)
         seen = [h for h in self.hist if h is not None]
+        kf_dir, kf_rate = None, 0.0
         if seen:
             ref = self.direction if self.direction is not None else best["az"] if best else seen[-1]["az"]
             close = [h for h in seen if abs(_diff(h["az"], ref)) <= self.tol]
             if len(close) < len(seen) / 2:         # the newest cluster wins if the old one died out
                 ref = seen[-1]["az"]
                 close = [h for h in seen if abs(_diff(h["az"], ref)) <= self.tol]
+                self.kalman.reset()
             self.direction = _circmean([h["az"] for h in close], [max(h["score"], 0.1) for h in close])
+            if best is not None and abs(_diff(best["az"], self.direction)) <= self.tol:
+                kf_dir, kf_rate = self.kalman.update(best["az"], now)
+            else:
+                kf_dir = self.direction
         else:
             close = []
             self.direction = None
+            self.kalman.reset()
         count = len(close)
         if not self.confirmed and count >= self.need:
             self.confirmed, self.started = True, now
@@ -73,18 +119,19 @@ class Tracker:
         if self.confirmed and len(close) >= 4 and el is not None and el <= 5.0:
             t = np.array([h["t"] for h in close])
             az = np.unwrap(np.radians([h["az"] for h in close]))
-            if np.ptp(t) > 0:
-                rate = abs(np.degrees(np.polyfit(t, az, 1)[0]))
-                low_fast = rate > self.low_fast_deg_s
+            fit_rate = abs(np.degrees(np.polyfit(t, az, 1)[0])) if np.ptp(t) > 0 else 0.0
+            low_fast = max(fit_rate, abs(kf_rate)) > self.low_fast_deg_s
+        report_dir = kf_dir if kf_dir is not None else self.direction
         return dict(
             confirmed=self.confirmed,
-            azimuth_deg=round(self.direction, 1) if self.confirmed and self.direction is not None else None,
+            azimuth_deg=round(report_dir, 1) if self.confirmed and report_dir is not None else None,
             elevation_deg=el if self.confirmed else None,
             plate=latest["plate"] if self.confirmed and latest else None,
             beam=latest["beam"] if self.confirmed and latest else None,
             confidence=round(count / self.window, 2),
             age_s=round(now - self.started + self.hop_s, 1) if self.confirmed else 0.0,
             low_fast=bool(low_fast),
+            az_rate_deg_s=round(kf_rate, 1) if self.confirmed else 0.0,
         )
 
 
