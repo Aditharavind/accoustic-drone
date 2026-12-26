@@ -39,10 +39,10 @@ RECS = [("R001", "background (held-out part)", None), ("R002", "hexa 20 m, 2 m h
 CAL_END = 33.0
 
 
-def run(folder, layout, background, start=0.0, gains_path="-", hybrid=None):
+def run(folder, layout, background, start=0.0, gains_path="-", hybrid=None, mvdr=True):
     """Beam fan over a recording. `hybrid` maps t_s -> Hybrid drone_present for the decision rule."""
-    det = beamfan.BeamDetector(beamfan.BeamDetector.create(layout, 30.0, background_path="-", gains_path=gains_path).fan,
-                               layout, background=background)
+    fan = beamfan.BeamDetector.create(layout, 30.0, background_path="-", gains_path=gains_path, use_mvdr=False).fan
+    det = beamfan.BeamDetector(fan, layout, background=background, use_mvdr=mvdr)
     decision = beamfan.BeamDecision()
     trial = beamfan.BeamDecision(min_elevation=10.0)      # optional elevated-track alarms, for comparison
     rows = []
@@ -101,17 +101,23 @@ def main():
     ap.add_argument("--data", required=True, help="folder holding the R0xx_* session folders")
     ap.add_argument("--hybrid", help="folder with R0xx_hybrid.jsonl worker replays (optional)")
     ap.add_argument("--gains", default="-", help="mic_gains.json to apply (default: none)")
+    ap.add_argument("--beamformer", choices=("das", "mvdr"), default="das",
+                    help="background-covariance MVDR (app default) or delay-and-sum beams")
     ap.add_argument("--out")
     args = ap.parse_args()
     layout = array_layout.field_stand_1217()
     folder = {r: glob.glob(os.path.join(args.data, r + "_*"))[0] for r, _, _ in RECS}
-    background, n = background_from(folder["R001"], layout, 30.0, 0.0, CAL_END, gains_path=args.gains)
-    print(f"Site background: R001 0-{CAL_END:g} s ({n} windows). Layout: 17 Dec field stand (C9 faces the markers).")
+    mvdr = args.beamformer == "mvdr"
+    background, n, weights = background_from(folder["R001"], layout, 30.0, 0.0, CAL_END, gains_path=args.gains, mvdr=mvdr)
+    if weights:
+        background["mvdr_weights"] = weights
+    print(f"Site background: R001 0-{CAL_END:g} s ({n} windows), {args.beamformer.upper()} beams. "
+          f"Layout: 17 Dec field stand (C9 faces the markers).")
     report = {}
     for rec, label, expect in RECS:
         start = CAL_END if rec == "R001" else 0.0
         h = hybrid_rows(os.path.join(args.hybrid, f"{rec}_hybrid.jsonl") if args.hybrid else None)
-        s = summarise(run(folder[rec], layout, background, start, args.gains, h), expect)
+        s = summarise(run(folder[rec], layout, background, start, args.gains, h, mvdr), expect)
         s["hybrid_detected_pct"] = hybrid_pct(h, start)
         report[rec] = dict(label=label, **s)
         hy = "" if s["hybrid_detected_pct"] is None else f" | Hybrid {s['hybrid_detected_pct']:5.1f}%"

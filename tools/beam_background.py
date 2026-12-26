@@ -5,6 +5,9 @@ background. With a saved background the beam fan starts ready instead of spendin
 learning. Record it at the deployment site with the stand in its final position, no drone flying,
 and the usual site noise (generator, road) present. The layout must match the one used live.
 
+Beams are delay-and-sum unless --mvdr is given (or SKYEAR_BEAM_MVDR=1 is set), matching the app. An
+MVDR background only works in the app with SKYEAR_BEAM_MVDR=1, and a delay-and-sum one only without it.
+
     python tools/beam_background.py "DATA/R001_125918_NONE_still_nomarker_hx" --layout field1217 --end 33
 """
 import argparse
@@ -31,7 +34,8 @@ def pick_layout(name):
 
 
 def background_from(session, layout, temperature=30.0, start=0.0, end=None, gains_path=beamfan.GAINS_FILE,
-                    mvdr=True, diag_load=beamfan.MVDR_DIAG_LOAD):
+                    mvdr=None, diag_load=beamfan.MVDR_DIAG_LOAD):
+    mvdr = beamfan.mvdr_from_env() if mvdr is None else bool(mvdr)
     det = beamfan.BeamDetector.create(layout, temperature, background_path="-", gains_path=gains_path,
                                       learn_s=0.0, use_mvdr=mvdr, diag_load=diag_load)
     if mvdr:
@@ -72,11 +76,14 @@ def main():
     ap.add_argument("--temperature", type=float, default=30.0)
     ap.add_argument("--start", type=float, default=0.0)
     ap.add_argument("--end", type=float, default=None)
-    ap.add_argument("--no-mvdr", action="store_true", help="keep delay-and-sum weights instead of background MVDR")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--mvdr", dest="mvdr", action="store_true", default=None,
+                      help="fit background MVDR beams (the app then needs SKYEAR_BEAM_MVDR=1)")
+    mode.add_argument("--no-mvdr", dest="mvdr", action="store_false", help="delay-and-sum beams")
     ap.add_argument("--out", default=str(beamfan.BACKGROUND_FILE))
     args = ap.parse_args()
     data, n, mvdr_w = background_from(args.session, pick_layout(args.layout), args.temperature, args.start, args.end,
-                                      mvdr=not args.no_mvdr)
+                                      mvdr=args.mvdr)
     beamfan.save_background(args.out, data, mvdr_weights=mvdr_w)
     for name in beamfan.BOARDS:
         v = np.asarray(data["baseline_db"][name])

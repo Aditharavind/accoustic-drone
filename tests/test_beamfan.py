@@ -196,7 +196,7 @@ class BeamFanTest(unittest.TestCase):
             _, _, _, cov, nf = fan.measure(k, blk, return_cov=True)
             covs[k], counts[k] = cov, nf
         self.assertTrue(fan.fit_mvdr(covs, counts))
-        det = beamfan.BeamDetector(fan, self.layout, background=None, learn_s=0.0)
+        det = beamfan.BeamDetector(fan, self.layout, background=None, learn_s=0.0, use_mvdr=True)
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "bg.json"
             beamfan.save_background(path, det.background("mvdr-test"), mvdr_weights=fan.export_mvdr_weights())
@@ -204,13 +204,99 @@ class BeamFanTest(unittest.TestCase):
             self.assertIsNotNone(loaded)
             self.assertIn("mvdr_weights", loaded)
             fan2 = beamfan.BeamFan(self.positions, self.speed, self.layout)
-            det2 = beamfan.BeamDetector(fan2, self.layout, background=loaded)
+            det2 = beamfan.BeamDetector(fan2, self.layout, background=loaded, use_mvdr=True)
             self.assertTrue(det2.fan.mvdr_active)
             np.testing.assert_allclose(det2.fan.plates["C9"]["w"], fan.plates["C9"]["w"])
+            det3 = beamfan.BeamDetector(beamfan.BeamFan(self.positions, self.speed, self.layout), self.layout,
+                                        background=loaded, use_mvdr=False)
+            self.assertFalse(det3.fan.mvdr_active, "MVDR weights must be ignored when MVDR is off")
+            self.assertEqual(det3.source, "prior", "MVDR baselines must not be used with delay-and-sum beams")
+            self.assertGreater(det3.learn_left, 0.0)
+            del loaded["mvdr_weights"]
+            det4 = beamfan.BeamDetector(beamfan.BeamFan(self.positions, self.speed, self.layout), self.layout,
+                                        background=loaded, use_mvdr=True)
+            self.assertEqual(det4.source, "prior", "MVDR baselines without their weights must not be used")
 
+    def test_mvdr_is_opt_in(self):
+        import os
+        old = os.environ.pop("SKYEAR_BEAM_MVDR", None)
+        try:
+            self.assertFalse(beamfan.BeamDetector(self.fan, self.layout).use_mvdr)
+            os.environ["SKYEAR_BEAM_MVDR"] = "1"
+            self.assertTrue(beamfan.BeamDetector(self.fan, self.layout).use_mvdr)
+        finally:
+            os.environ.pop("SKYEAR_BEAM_MVDR", None)
+            if old is not None:
+                os.environ["SKYEAR_BEAM_MVDR"] = old
 
-if __name__ == "__main__":
-    unittest.main()
+    def noise_blocks(self, rng):
+        return {k: rng.standard_normal((beamfan.HOP, 128)) * 300 for k in beamfan.BOARDS}
+
+    def test_saved_background_is_not_replaced_by_a_late_mvdr_fit(self):
+        det0 = beamfan.BeamDetector(self.fan, self.layout, learn_s=0.0, use_mvdr=False)
+        bg = det0.background("site")
+        bg["baseline_db"] = {n: [-12.0] * self.fan.n_beams for n in beamfan.BOARDS}
+        det = beamfan.BeamDetector(self.fan, self.layout, background=bg, use_mvdr=True)
+        ref = beamfan.BeamDetector(self.fan, self.layout, background=bg, use_mvdr=False)
+        rng = np.random.default_rng(3)
+        for h in range(70):                       # 35 s of quiet audio, more than the 30 s an MVDR fit needs
+            blocks = self.noise_blocks(rng)
+            out = det.update(blocks, (h + 1) * 0.5, quiet=True)
+            ref.update(blocks, (h + 1) * 0.5, quiet=True)
+            self.assertNotEqual(out["beam_status"], "LEARNING")
+        self.assertFalse(det.fan.mvdr_active)
+        np.testing.assert_allclose(det.base, ref.base, err_msg="the saved site background must not be reset")
+
+    def test_mvdr_fit_while_learning_relearns_its_background(self):
+        det = beamfan.BeamDetector(self.fan, self.layout, learn_s=16.0, use_mvdr=True)
+        rng = np.random.default_rng(4)
+        rows = [det.update(self.noise_blocks(rng), (h + 1) * 0.5, quiet=bool(h % 2)) for h in range(80)]
+        self.assertTrue(det.fan.mvdr_active)
+        fit = next(i for i, r in enumerate(rows) if r["beam_mvdr"])
+        ready = next(i for i, r in enumerate(rows) if r["beam_status"] == "READY")
+        self.assertGreater(fit, 16, "covariance only from quiet hops")
+        self.assertGreaterEqual(ready - fit, 16, "the background must be relearned after the MVDR fit")
+
+    def test_learning_pauses_while_alarmed_but_ends(self):
+        det = beamfan.BeamDetector(self.fan, self.layout, learn_s=4.0, use_mvdr=False)
+        rng = np.random.default_rng(5)
+        for h in range(4):
+            det.update(self.noise_blocks(rng), (h + 1) * 0.5, quiet=False)
+        self.assertEqual(det.learn_left, 4.0)
+        for h in range(4, 40):
+            det.update(self.noise_blocks(rng), (h + 1) * 0.5, quiet=False)
+        self.assertEqual(det.learn_left, 0.0, "a site that never goes quiet must still finish learning")
+
+    def test_steer_targets_need_a_lasting_track_away_from_loud_beams(self):
+        det = beamfan.BeamDetector(self.fan, self.layout, learn_s=0.0, use_mvdr=False)
+        trk = dict(plate="C9", beam=4, score=10.0, age_s=3.0)
+        det.tracks = [trk]
+        self.assertEqual(det.steer_targets(), {"C9": 4})
+        det.tracks = [dict(trk, age_s=1.0)]
+        self.assertEqual(det.steer_targets(), {}, "a track younger than 2 s is not steered")
+        det.tracks = [trk]
+        det.base[beamfan.BOARDS.index("C9"), 4] = det.base.mean() + 10.0
+        self.assertEqual(det.steer_targets(), {}, "a beam on a known loud source is not steered")
+        det.learn_left = 5.0
+        det.base[:] = beamfan.PRIOR_DB
+        self.assertEqual(det.steer_targets(), {}, "nothing is steered while learning")
+
+    def test_steered_ring_matches_direct_steering(self):
+        x = plane_wave(self.positions["C9"], self.speed, (self.layout["C9"]["yaw_deg"] + 30.0) % 360, 0.0,
+                       48000, np.random.default_rng(6), level=500.0, noise=100.0).astype(np.float32)
+        n_now = {"n": 32000}
+        latest = lambda n: x[n_now["n"] - n:n_now["n"]] if n <= n_now["n"] else None
+        ring = beamfan.SteeredRing(self.fan, 16000)
+        for i, n in enumerate((32000, 40000, 48000)):
+            n_now["n"] = n
+            got = ring.get("C9", latest, 6, 2.0 + i * 0.5)
+        lag = beamfan.STEER_LAG
+        direct = self.fan.steer_audio("C9", x[48000 - 16000 - lag - 2048:48000], 6)[2048:-lag]
+        self.assertEqual(len(got), 16000)
+        err = np.abs(got[512:-512] - direct[512:-512]).max() / np.abs(direct).max()
+        self.assertLess(err, 0.02)
+        self.assertIsNone(ring.get("C9", lambda n: None, 6, 3.5))
+
 
 
 class BeamDecisionTest(unittest.TestCase):
@@ -258,7 +344,15 @@ class BeamDecisionTest(unittest.TestCase):
         row["beam_tracks"] = [dict(elevation_deg=0.0), dict(elevation_deg=20.0)]
         self.assertEqual(d.update(row, 1.0, False), (True, "elevated track"))
 
+    def test_steered_alarms_only_when_ready(self):
+        d = beamfan.BeamDecision()
+        self.assertEqual(d.update(self.row(status="LEARNING"), 1.0, False, steered_present=True), (None, None))
+
     def test_steered_360_hybrid_raises_alarm(self):
         d = beamfan.BeamDecision()
         self.assertEqual(d.update(self.row(present=False), 1.0, False, steered_present=True), (True, "Steered 360° Hybrid"))
         self.assertEqual(d.update(self.row(present=True), 1.5, False, steered_present=True), (True, "Steered 360° Hybrid + beam track"))
+
+
+if __name__ == "__main__":
+    unittest.main()

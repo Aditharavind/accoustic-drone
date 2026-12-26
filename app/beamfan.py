@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import sys
 import time
 from collections import deque
 from pathlib import Path
@@ -48,6 +49,14 @@ PRIOR_SPREAD = (3.0, 4.5)       # background p95 above median, 8 s and 2 s stati
 GUARD_DB = 2.0                  # extra margin above a beam's own background p95
 LEARN_S = 60.0                  # online learning time when no site background is saved
 MVDR_DIAG_LOAD = 0.05           # diagonal loading fraction gamma * tr(R)/M (EchoHawk Sec. 6.1-6.2)
+# MVDR is opt-in (SKYEAR_BEAM_MVDR=1): on the 17 Dec recordings it made bearings worse than delay-and-sum.
+LOUD_DB = 6.0                   # a beam this far above its plate's median background is a known loud source
+STEER_MIN_TRACK_S = 2.0         # a track must be confirmed this long before its beam is steered into the models
+STEER_LAG = 448                 # steered audio lags the raw audio by 28 ms so overlap-add is complete
+
+
+def mvdr_from_env():
+    return os.environ.get("SKYEAR_BEAM_MVDR", "").strip().lower() in ("1", "on", "true", "yes")
 
 
 def unit(az_deg, el_deg):
@@ -268,14 +277,14 @@ class BeamDetector:
     """
 
     def __init__(self, fan, layout, background=None, margin_db=6.0, fast_margin_db=9.0, floor_db=-16.0,
-                 learn_s=LEARN_S, tracker=None, guard_db=GUARD_DB, use_mvdr=True, diag_load=MVDR_DIAG_LOAD):
+                 learn_s=LEARN_S, tracker=None, guard_db=GUARD_DB, use_mvdr=None, diag_load=MVDR_DIAG_LOAD):
         from tracker import MultiTracker, classify_track, primary
         self.fan, self.layout = fan.copy(), layout
         self.primary = primary
         self.margin_db, self.fast_margin_db, self.floor_db, self.guard_db = margin_db, fast_margin_db, floor_db, guard_db
         self.tracker = tracker or MultiTracker()
         self.classify_track = classify_track
-        self.use_mvdr = bool(use_mvdr)
+        self.use_mvdr = mvdr_from_env() if use_mvdr is None else bool(use_mvdr)
         self.diag_load = float(diag_load)
         b = fan.n_beams
         self.hist = deque(maxlen=LONG_HOPS)        # per hop: (beam power [3,B], sub [3,B,3], mic [3])
@@ -287,21 +296,33 @@ class BeamDetector:
         self.source = "prior"
         self.learn_total = float(learn_s)
         self.learn_left = float(learn_s)
+        self.learn_paused = 0.0
         self._cov_sums = {n: None for n in BOARDS}
         self._cov_counts = {n: 0 for n in BOARDS}
         self._quiet_cov_hops = 0
-        self._mvdr_fitted = bool(fan.mvdr_active)
+        if not self.use_mvdr and self.fan.mvdr_active:
+            for p in self.fan.plates.values():
+                p["w"] = p["w_das"].copy()
+            self.fan.mvdr_active = False
+        self._mvdr_fitted = bool(self.fan.mvdr_active)
+        if background is not None:
+            # Baselines belong to the beamformer they were measured with: MVDR backgrounds sit 10-15 dB
+            # below delay-and-sum ones. A background for the other kind of beam is not used.
+            if self.use_mvdr and background.get("mvdr") and background.get("mvdr_weights"):
+                self._mvdr_fitted = bool(self.fan.load_mvdr_weights(background["mvdr_weights"]))
+            if bool(background.get("mvdr")) != self.fan.mvdr_active:
+                print(f"Beam fan: the site background was saved with {'MVDR' if background.get('mvdr') else 'delay-and-sum'}"
+                      f" beams but {'MVDR' if self.fan.mvdr_active else 'delay-and-sum'} beams are in use;"
+                      " learning the site instead.", file=sys.stderr, flush=True)
+                background = None
         if background is not None:
             self.base = np.asarray([background["baseline_db"][n] for n in BOARDS], float)
             for key, attr in (("spread_long_db", "spread_long"), ("spread_short_db", "spread_short")):
                 if key in background:
                     setattr(self, attr, np.asarray([background[key][n] for n in BOARDS], float))
-            if self.use_mvdr and background.get("mvdr_weights"):
-                if self.fan.load_mvdr_weights(background["mvdr_weights"]):
-                    self._mvdr_fitted = True
             self.source = background.get("source", "site file")
             self.learn_left = 0.0
-        self.best_beams = {n: len(AZ_OFFSETS) // 2 for n in BOARDS}   # default broadside 0 deg, 0 el
+        self.tracks = []
         self.t = 0.0
 
     @classmethod
@@ -350,10 +371,11 @@ class BeamDetector:
     def update(self, blocks, end, quiet=True):
         t0 = time.perf_counter()
         learning = self.learn_left > 0
-        # Alarm-gated background covariance collection: only accumulate R_bg on quiet (non-alarming)
-        # hops so a drone already airborne at cold-start (t = 0) is never absorbed or nulled by MVDR.
+        # Alarm-gated background covariance collection: only on quiet (non-alarming) hops while learning,
+        # so a drone that is already detected is not nulled, and a saved site background is never
+        # replaced by a fit made later. Without MVDR weights by the end of learning, beams stay delay-and-sum.
         need_cov_hops = max(16, int(round(self.learn_total)))   # e.g. 60 quiet hops = 30 s for 60 s learn_s
-        collect_cov = bool(self.use_mvdr and quiet and not self._mvdr_fitted and self.learn_total >= 10.0)
+        collect_cov = bool(self.use_mvdr and learning and quiet and not self._mvdr_fitted and self.learn_total >= 10.0)
         bp, sp, mp = [], [], []
         got_cov = False
         for name in BOARDS:
@@ -381,6 +403,8 @@ class BeamDetector:
                 self.base[:] = PRIOR_DB
                 self.spread_long[:] = PRIOR_SPREAD[0]
                 self.spread_short[:] = PRIOR_SPREAD[1]
+                # The statistic changed, so relearn its background before going READY.
+                self.learn_left = max(self.learn_left, 0.5 * self.learn_total)
             self._cov_sums = {n: None for n in BOARDS}
             self._cov_counts = {n: 0 for n in BOARDS}
         short_db, long_db = self._coherence(SHORT_HOPS), self._coherence(LONG_HOPS)
@@ -388,6 +412,8 @@ class BeamDetector:
         excess_short = short_db - self.base
         need_long = np.maximum(self.margin_db, self.spread_long + self.guard_db)
         need_short = np.maximum(self.fast_margin_db, self.spread_short + self.guard_db)
+        # The absolute floor also applies to MVDR beams. Dropping it there (their backgrounds sit near -30 to
+        # -35 dB) gave tracks on every update of the 17 Dec drone-free recording and wrong bearings at 20 m.
         hit = (((excess_long >= need_long) & (long_db >= self.floor_db)) |
                ((excess_short >= need_short) & (short_db >= self.floor_db)))
         if learning:
@@ -407,29 +433,7 @@ class BeamDetector:
         tracks = self.tracker.update(hits, end)
         track = self.primary(tracks) or dict(confirmed=False, azimuth_deg=None, elevation_deg=None, plate=None,
                                              beam=None, confidence=0.0, age_s=0.0, low_fast=False)
-        # Choose the best steered beam per plate for full-360° 128-mic neural inference:
-        # prefer a confirmed track on that plate; during cold-start LEARNING use immediate spatial
-        # contrast (beam coherence minus plate median) so steering works from t = 2 s with zero wait.
-        track_by_plate = {}
-        for trk in tracks:
-            if trk.get("plate") in BOARDS and trk.get("beam") is not None:
-                prev = track_by_plate.get(trk["plate"])
-                if prev is None or trk["score"] > prev["score"]:
-                    track_by_plate[trk["plate"]] = trk
-        for i, name in enumerate(BOARDS):
-            if name in track_by_plate:
-                self.best_beams[name] = int(track_by_plate[name]["beam"])
-            elif learning:
-                inst = short_db[i] if np.isfinite(short_db[i]).any() else (
-                    10.0 * np.log10(np.maximum(bp[i], 1e-20) / max(mp[i], 1e-20)) if bp[i] is not None else None
-                )
-                if inst is not None and np.isfinite(inst).any():
-                    self.best_beams[name] = int(np.nanargmax(inst - np.nanmedian(inst)))
-            else:
-                margin = np.where(np.isfinite(excess_long[i]), excess_long[i] - need_long[i],
-                                  excess_short[i] - need_short[i])
-                if np.isfinite(margin).any():
-                    self.best_beams[name] = int(np.nanargmax(margin))
+        self.tracks = tracks
         active = np.zeros_like(self.base, bool)
         for trk in tracks:
             for i, name in enumerate(BOARDS):
@@ -438,7 +442,12 @@ class BeamDetector:
         if quiet or not learning:
             self._learn(long_db, short_db, active)
         if learning:
-            self.learn_left = max(0.0, self.learn_left - 0.5)
+            # Learning pauses while an alarm is up, so a drone present at start is not learned as
+            # background, but it ends anyway after 3x its length so a noisy site cannot stall it.
+            if quiet or self.learn_paused >= 2.0 * self.learn_total:
+                self.learn_left = max(0.0, self.learn_left - 0.5)
+            else:
+                self.learn_paused += 0.5
         cls = self.classify_track(track, self._track_features(track))
         finite = np.isfinite(long_db)
         status = "LEARNING" if learning else ("READY" if finite.any() else "WARMING")
@@ -462,6 +471,29 @@ class BeamDetector:
             beam_background=self.source,
             beam_ms=round(1000 * (time.perf_counter() - t0), 1),
         )
+
+    def loud_beams(self):
+        """[3, B] beams whose background is LOUD_DB above their plate's median: steady loud sources such
+        as a generator or its back image. Steering the models at them only feeds them known nuisances."""
+        med = np.nanmedian(self.base, axis=1, keepdims=True)
+        return self.base >= med + LOUD_DB
+
+    def steer_targets(self, min_age_s=STEER_MIN_TRACK_S):
+        """{plate: beam} to steer into the models: the strongest confirmed track per plate that has
+        lasted min_age_s and does not point at a known loud background beam. Empty while learning."""
+        if self.learn_left > 0:
+            return {}
+        loud = self.loud_beams()
+        out, best = {}, {}
+        for trk in self.tracks:
+            name, beam = trk.get("plate"), trk.get("beam")
+            if name not in BOARDS or beam is None or trk.get("age_s", 0.0) < min_age_s:
+                continue
+            if loud[BOARDS.index(name), int(beam)]:
+                continue
+            if trk["score"] > best.get(name, -np.inf):
+                out[name], best[name] = int(beam), trk["score"]
+        return out
 
     def _track_features(self, track):
         """Features for the track classifier: sub-band shape of the track's best beam over 8 s."""
@@ -489,8 +521,9 @@ class BeamDetector:
 class BeamDecision:
     """Final SkyEar 8 Beam decision from broadside Hybrid, 360° steered Hybrid, and beam tracks.
 
-    Broadside Hybrid alerts are never dropped. When the 128-mic 360° steered beamformed channel
-    triggers the same Hybrid ensemble off-axis (`steered_present`), it raises an alarm as well.
+    Broadside Hybrid alerts are never dropped. When the 128-mic steered channel, aimed at a confirmed
+    beam track that is not a known loud background source, triggers the same Hybrid ensemble
+    (`steered_present`), it raises an alarm as well. Only once the beam fan is READY.
     Optionally (min_elevation set, for trials) a confirmed track at or above min_elevation raises an
     alarm on its own.
     Returns (decision or None while the beam fan is not ready, reason).
@@ -509,9 +542,8 @@ class BeamDecision:
 
     def update(self, beam, t, hybrid_present, steered_present=False):
         if beam.get("beam_status") != "READY":
-            # Cold-start: never drop broadside Hybrid; allow 128-mic 360° steered Hybrid immediately.
-            if steered_present and not hybrid_present:
-                return True, "Steered 360° Hybrid (cold-start)"
+            # While learning (or unavailable) broadside Hybrid decides alone: the steered channel has no
+            # site background yet, and on 17 Dec it alarmed on the generator during a cold start.
             return None, None
         tracks = []
         if beam.get("beam_present"):
@@ -524,6 +556,55 @@ class BeamDecision:
                 k.get("elevation_deg") is not None and k["elevation_deg"] >= self.min_elevation for k in tracks):
             return True, "elevated track"
         return False, ("beam track only, no alarm" if tracks else None)
+
+
+class SteeredRing:
+    """Steered 128-mic waveform per plate, extended by 0.5 s per update instead of re-steering 2 s.
+
+    Re-steering a 2 s window costs about 4x more (166 ms against 44 ms per plate on the development
+    PC). The ring holds steered audio ending STEER_LAG samples before the newest raw sample, the last
+    point where overlap-add is complete. It is rebuilt when the beam changes or updates are not
+    contiguous.
+    """
+
+    def __init__(self, fan, window):
+        self.fan, self.window = fan, int(window)
+        self.state = {}                       # plate -> (beam, end, ring)
+
+    @staticmethod
+    def _block_len(out_len):
+        """Raw samples to steer so out_len samples ending STEER_LAG before the end are fully overlapped."""
+        n = out_len + STEER_LAG + STEP
+        return n + (-(n - NFFT)) % STEP
+
+    def _segment(self, name, board_latest, beam, out_len):
+        n = self._block_len(out_len)
+        raw = board_latest(n)
+        if raw is None or len(raw) < n:
+            return None
+        y = self.fan.steer_audio(name, raw, beam)
+        return y[n - STEER_LAG - out_len:n - STEER_LAG]
+
+    def get(self, name, board_latest, beam, end):
+        beam = int(beam)
+        prev = self.state.get(name)
+        if prev is not None and prev[0] == beam and abs(end - prev[1] - HOP / FS) < 1e-3:
+            new = self._segment(name, board_latest, beam, HOP)
+            if new is None:
+                return None
+            ring = np.concatenate([prev[2][HOP:], new])
+        else:
+            ring = self._segment(name, board_latest, beam, self.window)
+            if ring is None:
+                return None
+        self.state[name] = (beam, end, ring)
+        return ring
+
+    def drop(self, name=None):
+        if name is None:
+            self.state.clear()
+        else:
+            self.state.pop(name, None)
 
 
 def _mvdr_sidecar(path):

@@ -10,7 +10,7 @@ from presence_client import ANGLE_DEMO, PRESET, PRESETS, SERVER, DEMO, Session, 
 
 DEMOS = [DEMO, ANGLE_DEMO]
 LABELS = ["unknown", "background", "car", "bus", "truck", "motorcycle", "scooter", "auto-rickshaw", "phone music", "machinery", "generator", "drone + generator", "drone", "multi"]
-NOTE = ("SkyEar 8 runs locally. Hybrid adds whine and spectral change. Field tests a new classifier trained with generator noise. Beam (experimental) keeps Hybrid's alerts and adds bearings from 81 steered beams. Hybrid and Field use repeated confirmation, traffic filtering and "
+NOTE = ("SkyEar 8 runs locally. Hybrid adds whine and spectral change. Field tests a new classifier trained with generator noise. Beam (experimental) adds bearings from 81 steered beams and a second model check on tracked directions. Hybrid and Field use repeated confirmation, traffic filtering and "
         "Kalman smoothing. Angles describe sound relative to the saved forward axis. The original DSP and math engine can request review without raising an alarm.")
 HEAD = """
 <script>
@@ -161,6 +161,9 @@ def summary(rows):
         tracks = [r for r in beamed if r.get("beam_track")]
         agree = sum(bool(r.get("beam_decision")) == bool(r.get("hybrid_decision")) for r in beamed)
         location += f" · Beam track on {len(tracks)}/{len(beamed)} ready updates · Hybrid agrees on {agree}/{len(beamed)}"
+        extra = sum(bool(r.get("beam_decision")) and not r.get("hybrid_decision") for r in beamed)
+        if extra:
+            location += f" · Beam alerts without Hybrid on {extra}/{len(beamed)}"
         if tracks:
             location += f" · last beam bearing {tracks[-1]['beam_azimuth_deg']:.0f}°"
     starts = sum(r["alarm_onset"] for r in usable)
