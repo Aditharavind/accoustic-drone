@@ -113,7 +113,7 @@ class WhineChannel:
         row["hybrid_status"]=self.status
         if self.fusion is None:
             return
-        if row["state"]!="OK" or row.get("whine_score") is None:
+        if row["state"] not in ("OK","DEGRADED") or row.get("whine_score") is None:
             self.fusion.reset()
             row["hybrid_status"]="WAITING" if self.monitor else "ERROR"
             return
@@ -128,9 +128,9 @@ class WhineChannel:
         row.update(whine_score=None,whine_status=self.disabled,preset=self.preset)
         if self.monitor is None:
             return
-        if row["state"]!="OK" or not all(x is not None for x in arrays):
+        if row["state"] not in ("OK","DEGRADED") or not any(x is not None for x in arrays):
             self.monitor.reset()
-            row["whine_status"]="DEGRADED" if row["state"]=="DEGRADED" else "UNAVAILABLE"
+            row["whine_status"]="UNAVAILABLE"
             return
         try:
             row.update(self.monitor.update(arrays,end))
@@ -151,6 +151,7 @@ class BeamChannel:
         self.detector=None
         self.status="OFF"
         self.last=False
+        self.last_steered=False
         self.model=model
         self.steered_state=None
         self.steered_whine=None
@@ -236,8 +237,9 @@ class BeamChannel:
         from beamfan import HOP
         blocks={k:(board.latest(HOP) if stats.get(k,{}).get("status") in ("OK","LOSSY") else None)
                 for k,board in zip(BOARDS,boards)}
+        quiet = not (bool(row.get("drone_present")) or self.last_steered)
         try:
-            out=self.detector.update(blocks,end)
+            out=self.detector.update(blocks,end,quiet=quiet)
         except Exception as exc:
             print("Beam fan disabled:",exc,file=sys.stderr,flush=True)
             self.detector=None
@@ -246,7 +248,7 @@ class BeamChannel:
             return
         row.update(out)
         steered_present = False
-        if out.get("beam_status") == "READY":
+        if out.get("beam_status") in ("READY", "LEARNING", "WARMING"):
             try:
                 steered_present, smeta = self._score_steered(boards, arrays, end, started)
                 row.update(smeta)
@@ -255,6 +257,7 @@ class BeamChannel:
                 print("Steered 360 model scoring error:", exc, file=sys.stderr, flush=True)
         else:
             self.reset_steered()
+        self.last_steered = bool(steered_present)
         decided,support=self.decision.update(out,end,bool(row.get("drone_present")),steered_present=steered_present)
         row.update(beam_decision=decided,beam_support=support)
         if decided is not None and row.get("drone_present") is not None:

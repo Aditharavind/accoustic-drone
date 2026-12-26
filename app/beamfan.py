@@ -289,6 +289,7 @@ class BeamDetector:
         self.learn_left = float(learn_s)
         self._cov_sums = {n: None for n in BOARDS}
         self._cov_counts = {n: 0 for n in BOARDS}
+        self._quiet_cov_hops = 0
         self._mvdr_fitted = bool(fan.mvdr_active)
         if background is not None:
             self.base = np.asarray([background["baseline_db"][n] for n in BOARDS], float)
@@ -346,12 +347,15 @@ class BeamDetector:
         rate = np.where(active, 0.0, rate)
         self.base = self.base + rate * diff
 
-    def update(self, blocks, end):
+    def update(self, blocks, end, quiet=True):
         t0 = time.perf_counter()
         learning = self.learn_left > 0
-        collect_cov = bool(self.use_mvdr and learning and not self._mvdr_fitted and
-                           self.learn_total >= 10.0 and self.learn_left > self.learn_total * 0.5)
+        # Alarm-gated background covariance collection: only accumulate R_bg on quiet (non-alarming)
+        # hops so a drone already airborne at cold-start (t = 0) is never absorbed or nulled by MVDR.
+        need_cov_hops = max(16, int(round(self.learn_total)))   # e.g. 60 quiet hops = 30 s for 60 s learn_s
+        collect_cov = bool(self.use_mvdr and quiet and not self._mvdr_fitted and self.learn_total >= 10.0)
         bp, sp, mp = [], [], []
+        got_cov = False
         for name in BOARDS:
             block = blocks.get(name)
             if block is None or len(block) < NFFT:
@@ -361,14 +365,16 @@ class BeamDetector:
                 a, b, c, cov, nf = self.fan.measure(name, block, return_cov=True)
                 self._cov_sums[name] = cov if self._cov_sums[name] is None else (self._cov_sums[name] + cov)
                 self._cov_counts[name] += nf
+                got_cov = True
             else:
                 a, b, c = self.fan.measure(name, block)
             bp.append(a); sp.append(b); mp.append(c)
+        if got_cov:
+            self._quiet_cov_hops += 1
         self.hist.append((bp, sp, mp))
         self.t = end
-        # At the midpoint of online LEARNING, solve background-covariance MVDR once, then spend the
-        # second half of LEARNING measuring the per-beam MVDR baselines and variability.
-        if self.use_mvdr and learning and not self._mvdr_fitted and self.learn_total >= 10.0 and self.learn_left <= self.learn_total * 0.5:
+        # Solve background-covariance MVDR once enough quiet background hops have accumulated.
+        if collect_cov and self._quiet_cov_hops >= need_cov_hops:
             if self.fan.fit_mvdr(self._cov_sums, self._cov_counts, diag_load=self.diag_load):
                 self._mvdr_fitted = True
                 self.hist.clear()
@@ -402,7 +408,8 @@ class BeamDetector:
         track = self.primary(tracks) or dict(confirmed=False, azimuth_deg=None, elevation_deg=None, plate=None,
                                              beam=None, confidence=0.0, age_s=0.0, low_fast=False)
         # Choose the best steered beam per plate for full-360° 128-mic neural inference:
-        # prefer a confirmed track on that plate, else the highest-excess non-mirrored beam.
+        # prefer a confirmed track on that plate; during cold-start LEARNING use immediate spatial
+        # contrast (beam coherence minus plate median) so steering works from t = 2 s with zero wait.
         track_by_plate = {}
         for trk in tracks:
             if trk.get("plate") in BOARDS and trk.get("beam") is not None:
@@ -412,6 +419,12 @@ class BeamDetector:
         for i, name in enumerate(BOARDS):
             if name in track_by_plate:
                 self.best_beams[name] = int(track_by_plate[name]["beam"])
+            elif learning:
+                inst = short_db[i] if np.isfinite(short_db[i]).any() else (
+                    10.0 * np.log10(np.maximum(bp[i], 1e-20) / max(mp[i], 1e-20)) if bp[i] is not None else None
+                )
+                if inst is not None and np.isfinite(inst).any():
+                    self.best_beams[name] = int(np.nanargmax(inst - np.nanmedian(inst)))
             else:
                 margin = np.where(np.isfinite(excess_long[i]), excess_long[i] - need_long[i],
                                   excess_short[i] - need_short[i])
@@ -422,7 +435,8 @@ class BeamDetector:
             for i, name in enumerate(BOARDS):
                 for j, (az, el) in enumerate(self.fan.plates[name]["dirs"]):
                     active[i, j] |= abs(wrap180(az - trk["azimuth_deg"])) <= 30.0
-        self._learn(long_db, short_db, active)
+        if quiet or not learning:
+            self._learn(long_db, short_db, active)
         if learning:
             self.learn_left = max(0.0, self.learn_left - 0.5)
         cls = self.classify_track(track, self._track_features(track))
@@ -495,6 +509,9 @@ class BeamDecision:
 
     def update(self, beam, t, hybrid_present, steered_present=False):
         if beam.get("beam_status") != "READY":
+            # Cold-start: never drop broadside Hybrid; allow 128-mic 360° steered Hybrid immediately.
+            if steered_present and not hybrid_present:
+                return True, "Steered 360° Hybrid (cold-start)"
             return None, None
         tracks = []
         if beam.get("beam_present"):

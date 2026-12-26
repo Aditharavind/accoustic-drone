@@ -69,7 +69,7 @@ class Fusion:
     def update(self,row,data,t):
         if self.last is None or abs(t-self.last-.5)>.01:
             self.reset()
-        if row['state']!='OK' or data is None or row.get('whine_score') is None:
+        if row['state'] not in ('OK','DEGRADED') or data is None or row.get('whine_score') is None:
             self.reset()
             return
         self.last=t
