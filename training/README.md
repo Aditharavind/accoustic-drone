@@ -75,3 +75,44 @@ bash run.sh field
 The first stage creates `runs/sky8v2/field400/field.json` and `metrics.json` for the tree-only experiment. The blend stage creates `blended_field.json` and `blend.json`. The packaged `app/field.json` is the blended file. A fresh restore and refit on Deeptech reproduced its SHA-256 digest exactly. The private recording comparison is omitted when local recording scores are unavailable. To regenerate the added examples on the original Linux training host, use `bash run.sh field-scenes` with the source caches required by `generate_hybrid.py`, all three R001 channel caches and the public drone clips. For the additional confirmation groups, run `python runs/sky8v2/field_scenes.py --confirm` after sourcing the training environment. The shared dataset only contains extracted features. Use `python runs/sky8v2/export_sequences.py --field` after sourcing `runs/sky8v2/env.sh` to export.
 
 For a labeled v8.3.0 live run, use `python score_field_log.py /path/to/live_skyear8_run.jsonl`. Each new mark starts a separate interval. Exclude unknown scenes and the first two seconds after each mark to reduce overlap with the previous scene. Compare only healthy rows with both scores available. Count active windows as correlated observations. A flight can already be in progress when marked.
+
+## SkyEar 8.4 BPF verifier
+
+Run these commands in the training directory with the environment above. The private BPF feature export includes the paired acoustic score tables. On a clean checkout the trainer reads the original configuration from `../app/hybrid.json`. Keep the original configuration fixed when reproducing a run.
+
+```bash
+python restore_features.py bpf84
+bash run.sh bpf
+```
+
+This writes `runs/sky8v2/bpf84/bpf.json` and `results.json`. The 15-recording regression check requires local recording descriptors and original recorded scores. It is skipped on a feature-only installation. Use the bundled weight hash in `app/rotor_vote.py` to identify the release.
+
+To rebuild features from the original caches, restore the Hybrid and Field score tables and run `bash run.sh bpf-scenes` on the original training host. This step uses fork-based Linux workers, raw source caches, local recording inputs and temporary spectral files. Use `SKY_JOBS` to control worker count. Run `python runs/sky8v2/export_bpf.py` to package de-identified feature tables without the audio or recording scores. The [tracker documentation](../docs/BPF.md) describes the split and evaluation.
+
+## SkyEar 8.6 universal noisy-world BPF + LRNet
+
+The v8.6 universal pipeline on the training host (`runs/sky8v2/`) builds strictly source-disjoint noisy-world corpora and trains both `LRNet v3` and the Two-Expert Noisy-OR verifier:
+
+1. `noisy_bank.py` — speaker-disjoint LibriSpeech (`dev-clean` split 32/8 train/val, `test-clean` 40 unseen speakers test-only) and fold-disjoint UrbanSound8K (folds 1–6 train, 7–8 val, 9–10 test-only).
+2. `generate_lr.py` + `generate_lr_world.py` — generates 64,000 train + 7,200 val matched triples covering 400 m propagation, generators, speech/crowds, real urban streets, bikes/cars, and simultaneous noisy-area chaos.
+3. `train_lr_world.py` — trains `LRNet v3` (71,586 params, <1 ms CPU) -> `runs/sky8v2/lr86_world/model/lr_net.pt`.
+4. `extract_v85.py`, `world_scenes.py`, `stress_noisy_world.py`, and `rescore_lr_v86.py` — extracts paired 102-dim BPF features and exact `LRNet v3` scores across all train, validation, all 9 held-out test splits, and all 15 archived field recordings.
+5. `train_v86.py` — fits the world-hardened non-negative linear Expert A and regularized steady GBDT Expert B, calibrates Noisy-OR + dual-timescale voting strictly on validation, verifies bit-for-bit live `RotorModel`/`Rule` parity across 39,960 test windows, and exports `runs/sky8v2/v86/bpf.json` and `results.json`.
+
+## SkyEar 9.0 12-lakh domain-randomized 500 m engine
+
+Under `training/runs/sky8v2/v9/`:
+
+1. `domain_rand.py` — strictly source-disjoint physical domain-randomization generator (ISO 9613-1 up to 500 m, two-ray ground multipath, atmospheric turbulence, uncorrelated 1/f² wind gusts, per-plate EQ/gain jitter, heavy octocopters/quads/FPVs, generators, pitch-warped LibriSpeech speech/crowds, UrbanSound8K, ESC-50, vehicles, and bare `check_2[0:15s]`).
+2. `train_lr_v9.py` — streams **400,000 unique never-repeated triples (1,200,000 = 12 lakh windows)** across 64 CPU workers into RTX PRO 6000 GPU to train 389K-parameter 1.0 Hz Residual SE `LRNet v4` (4 heads: `drone`, `gen`, `nuis`, `far500`) -> `runs/sky8v2/v9/lr_model/lr_net.pt`.
+3. `scenes_500m.py` + `rescore_lr_v9.py` — builds the official 240-scene `range500` held-out test suite, 7–9 s `far500` train/val sequences, and `site` roadside train/val splits, and rescores all 5,680 existing paired groups + 15 archived recordings with `LRNet v4`.
+4. `train_v9.py` — fits 135-dim (4.5 s causal rolling) Two-Expert Noisy-OR fusion across 3,720 train groups, calibrates strictly on 1,456 validation groups across 6 domains, verifies bit-for-bit live parity across 46,440 test windows (all 10 held-out test suites + 15 archived field recordings), and exports `runs/sky8v2/v9/bpf.json` and `results.json`.
+
+## SkyEar v5 (9.5.0) 8,640-permutation math engine & private 12-lakh HF dataset
+
+Under `training/runs/sky8v2/v9/`:
+
+1. `app/drone_bank.py` — parametric 8,640-permutation multi-drone matched-filter mathematical engine (4 classes × 480 log-spaced fundamentals × 3 blade counts × 3 ISO 9613-1 range tilts × 2 rotor beat-widths + generator-peeled templates, 18 deterministic features, `~2.4 ms` CPU).
+2. `extract_bank_v5.py` — extracts exact 18-dim permutation-bank features across all 6,896 paired groups (21 splits) + 15 official archived recordings (`replays_x120.npz`), upgrading `X` from 102 to 120 BPF+Bank features with verified `0.00e+00` bit-for-bit parity against `app/bpf.extract_window`.
+3. `train_v5.py` — trains the 153-dim (4.5 s causal rolling) Two-Expert Noisy-OR verifier (`101` bank tree splits in Expert B, `bk_far` & `bk_peel` in Expert A), evaluates all 10 held-out test suites (`46,440` windows, `max_score_diff = 0.0`), runs full real-dataset evaluation across all **41 real archived multi-array field recordings** (15 official + 26 extended Nov–Dec sessions), and exports `runs/sky8v2/v5/bpf.json` and `results.json`.
+4. `export_hf_v5.py` + `push_hf_v5.py` — exports de-identified 12-lakh recipes (`recipes_12lakh.parquet`, 400K triples = 1.2M windows), 18,000 1.0 Hz validation tensors (`val_18k_1hz_tensors.npz`), all 21 sequence splits (6,896 groups / 20,688 sequences), scripts, metrics, and `SHA256SUMS` to the private Hugging Face dataset **[Aditharavind/skyear-v5-12lakh-dataset](https://huggingface.co/datasets/Aditharavind/skyear-v5-12lakh-dataset)** (zero raw private audio).

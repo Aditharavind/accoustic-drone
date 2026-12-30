@@ -25,6 +25,23 @@ def verify(folder,kind):
         if actual!=required:raise ValueError('Checksum failed for '+rel)
 def restore(folder,kind):
     verify(folder,kind)
+    if kind=='bpf84':
+        from runs.sky8v2.export_bpf import SPLITS
+        for group,splits in SPLITS.items():
+            dest=ROOT/'runs/sky8v2/bpf84/paired'/group
+            dest.mkdir(exist_ok=True,parents=True)
+            for split,n in splits.items():
+                path=member(folder,kind,f'{kind}/{group}_{split}.npz')
+                with np.load(path,allow_pickle=False) as data:
+                    meta=json.loads(str(data['meta']))
+                    z,x=data['z'],data['x']
+                assert len(meta)==n and z.shape==(n,3,11,21) and x.shape==(n,3,11,57)
+                assert np.isfinite(z).all() and np.isfinite(x).all()
+                for i,m in enumerate(meta):
+                    end=11 if m['start'] else 7
+                    target=dest/f'{split}_{i+(240 if group=="confirm" else 0):04}.npz'
+                    np.savez(target,z=z[i,:,:end],x=x[i,:,:end],meta=json.dumps(m))
+        return
     if kind=='million':
         dest=ROOT/'runs/million_1218'
         shutil.copy2(folder/kind/"dataset.json",dest/"dataset.json")
@@ -84,7 +101,7 @@ def restore(folder,kind):
         (dest/'COMPLETE').write_text(json.dumps({k:v for k,v in split.items() if v}))
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('kind',choices=['sky8v2','hybrid','field400','million'])
+    cli.add_argument('kind',choices=['sky8v2','hybrid','field400','bpf84','million'])
     cli.add_argument('--local',type=Path,help='Use a local copy of the dataset root')
     cli.add_argument('--revision',default='main')
     args=cli.parse_args()

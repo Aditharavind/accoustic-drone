@@ -31,7 +31,7 @@ try:
             raise ValueError('Missing offline inference controls')
         if 'SkyEar 8 Traffic' not in json.dumps(config, ensure_ascii=False):
             raise ValueError('Missing traffic profile')
-        for item in ('SkyEar 8 Field','ARRAY LAYOUT','Save for next run','drone + generator'):
+        for item in ('SkyEar 8 BPF','BPF TRACKS','SkyEar 8 Field','ARRAY LAYOUT','Save for next run','drone + generator'):
             if item not in json.dumps(config,ensure_ascii=False):
                 raise ValueError('Missing control '+item)
         print('PASS  | Offline monitor, Field, Hybrid, Traffic, layout and observer controls', flush=True)

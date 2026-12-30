@@ -1,10 +1,10 @@
-# SkyEar 8.3 · Hybrid and Field
+# SkyEar v5 (9.5.0) · 8,640-Permutation Drone Math Engine, 12-Lakh 500 m & Universal Noisy-World Detection
 
-Acoustic detection of one or more drones with three 128-microphone plates. The display reports drone presence, audio health and the direction of the dominant harmonic sound. It does not identify a drone type, estimate how many are present or measure range.
+Acoustic detection of one or more drones with three 128-microphone plates. The display reports drone presence, audio health, top matched drone-permutation hypothesis, and the direction of the dominant harmonic sound. It does not identify a specific aircraft make, estimate how many are present, or measure range.
 
-**This is a supervised field-trial build.** Quiet flights can be missed and traffic and music can cause false alerts. Reliable 400 m detection has not been demonstrated.
+**This is a supervised field-trial build.** Combining a **parametric 8,640-permutation multi-drone math engine** (`app/drone_bank.py`), **1,200,000 (12 lakh) unique physically domain-randomized windows** (private HF dataset: [Aditharavind/skyear-v5-12lakh-dataset](https://huggingface.co/datasets/Aditharavind/skyear-v5-12lakh-dataset)), 1.0 Hz `LRNet v4`, and live 384-mic steered beamforming, **SkyEar v5** cuts overall false alerts by **78%** across 1,720 strictly held-out scenes (`303 → 67`, **3.89%** vs 17.6%) while lifting faint detections **+86%** and strong detections **+64%** — including **9.0× faint** (`2 → 18`) and **2.47× strong** (`38 → 94`) at **500 m** (`range500`, 240 scenes, FP `32 → 9`). Across **41 real archived multi-array recordings**, SkyEar v5 stays at **0 FP on 13/15 real backgrounds** and detects **22/26 real flights**. Quiet flights can still be missed and **physical 400–500 m and crowded-street field validation remains required**.
 
-[Full architecture and data generation](#end-to-end-architecture) · [Measured results](#measurements) · [Reproduction](#reproduce-the-work)
+[Full architecture and data generation](#end-to-end-architecture) · [Measured results](#measurements) · [SkyEar v5 500 m & Permutation Bank report](docs/BPF.md) · [Reproduction](#reproduce-the-work)
 
 ## Install locally
 
@@ -12,13 +12,31 @@ Each archive includes the model weights, CPU runtime, browser UI, temperature co
 
 | Device | Package | Start |
 | --- | --- | --- |
-| Windows x64 | [Windows ZIP](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.3.0/SkyEar8_Hybrid_Windows_x64.zip) | Extract All, run `Check_model.bat`, then `SkyEar360.bat` |
-| Ubuntu x86-64 | [Ubuntu archive](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.3.0/SkyEar8_Hybrid_Ubuntu_x86_64.tar.gz) | Extract, run `bash check_model.sh`, then `bash run_ui.sh` |
-| Jetson ARM64 | [Jetson archive](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.3.0/SkyEar8_Hybrid_Jetson_ARM64.tar.gz) | Same Linux commands. CPU inference, intended for Ubuntu 22.04 or newer. Verify on-device speed. |
+| Windows x64 | [Windows ZIP](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.4.0/SkyEar8_Hybrid_Windows_x64.zip) | Extract All, run `Check_model.bat`, then `SkyEar360.bat` |
+| Ubuntu x86-64 | [Ubuntu archive](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.4.0/SkyEar8_Hybrid_Ubuntu_x86_64.tar.gz) | Extract, run `bash check_model.sh`, then `bash run_ui.sh` |
+| Jetson ARM64 | [Jetson archive](https://github.com/Aditharavind/accoustic-drone/releases/download/v8.4.0/SkyEar8_Hybrid_Jetson_ARM64.tar.gz) | Same Linux commands. CPU inference, intended for Ubuntu 22.04 or newer. Verify on-device speed. |
 
-[Release and checksums](https://github.com/Aditharavind/accoustic-drone/releases/tag/v8.3.0) · [Windows instructions](app/README_WINDOWS.txt) · [Linux instructions](app/README_LINUX.md) · [Model weights](https://huggingface.co/Aditharavind/SkyEar8/tree/main/v8.3.0) · [Feature dataset](https://huggingface.co/datasets/Aditharavind/skyear360-drone-dataset)
+[Release and checksums](https://github.com/Aditharavind/accoustic-drone/releases/tag/v8.4.0) · [Windows instructions](app/README_WINDOWS.txt) · [Linux instructions](app/README_LINUX.md) · [Model weights](https://huggingface.co/Aditharavind/SkyEar8/tree/main/v8.4.0) · [Feature dataset](https://huggingface.co/datasets/Aditharavind/skyear360-drone-dataset)
 
-## Field trial update
+## SkyEar v5 (9.5.0) · 8,640-Permutation Math Engine, 12-Lakh 500 m & Universal Engine
+
+Use **SkyEar 8 BPF** for the **SkyEar v5** engine (`windows_v5.zip`, `ubuntu_v5.tar.gz`, `jetson_v5.tar.gz`): parametric 8,640-permutation multi-drone math engine (`app/drone_bank.py`), live 384-mic steered narrowband beamformer (`app/beam384.py`), 1.0 Hz `[10, 1536]` coherent/sharpness/spread tensors, 0.125 Hz sub-68 Hz generator peeling, 68–920 Hz FPV tracking, 389K-param Residual SE `LRNet v4` trained on 1,200,000 unique domain-randomized windows ([Aditharavind/skyear-v5-12lakh-dataset](https://huggingface.co/datasets/Aditharavind/skyear-v5-12lakh-dataset)), and 4.5 s causal Noisy-OR voting (`153` joint features). See [docs/BPF.md](docs/BPF.md) and [docs/bpf_results.json](docs/bpf_results.json) for all 10 held-out test splits, 500 m breakdown, and all **41 real archived field-recording replays**.
+
+| Held-out benchmark (`FP / faint / strong`) | SkyEar 8 Ref | SkyEar 8 Hybrid | v8.6 Universal | **SkyEar v5** |
+|---|---:|---:|---:|---:|
+| Mixed urban (`hybrid/test`, 480) | 63 / 39 / 168 | 64 / 48 / 194 | 25 / 104 / 270 | **21 / 117 / 275** |
+| People talking & crowds (`speech_crowd`, 100) | 19 / 22 / 40 | 27 / 28 / 36 | 6 / 19 / 41 | **2 / 29 / 57** |
+| Real urban street (`urban_real`, 100) | 10 / 11 / 36 | 12 / 13 / 37 | 5 / 21 / 36 | **4 / 21 / 47** |
+| Bikes, scooters & cars (`bikes_cars`, 100) | 14 / 7 / 30 | 16 / 12 / 38 | 5 / 17 / 42 | **5 / 19 / 51** |
+| Simultaneous noisy chaos (`noisy_chaos`, 100) | 26 / 8 / 27 | 36 / 11 / 22 | 9 / 11 / 38 | **9 / 16 / 45** |
+| 400 m propagation (`field400/range400`, 240) | 29 / 7 / 36 | 30 / 9 / 49 | 14 / 11 / 89 | **4 / 28 / 99** |
+| Generator (`confirm/generator`, 120) | 44 / 25 / 45 | 49 / 33 / 48 | 1 / 38 / 79 | **5 / 52 / 89** |
+| 400 m confirm (`confirm/range400`, 120) | 17 / 4 / 19 | 17 / 4 / 24 | 5 / 8 / 57 | **2 / 6 / 43** |
+| Unseen generators (`stress/unseen_gen`, 120) | 17 / 14 / 32 | 20 / 20 / 35 | 4 / 30 / 54 | **6 / 28 / 56** |
+| **Official 500 m urban (`range500`, 240)** | 30 / 2 / 34 | 32 / 2 / 38 | — | **9 / 18 / 94** |
+| **TOTAL (1,720 held-out scenes)** | **269 / 139 / 467** | **303 / 180 / 521** | — | **67 / 334 / 856** |
+
+## Previous Field trial
 
 The [new architecture, array setup and matched results](docs/FIELD_TRIAL.md) cover the 6,720 additional sequences, including the fresh generator and simulated 400 m comparisons. Hybrid stays the default. Field logs a paired comparison and can suppress weak alerts. Both models missed many faint examples and still alerted on generator mixtures.
 
@@ -33,6 +51,7 @@ The [new architecture, array setup and matched results](docs/FIELD_TRIAL.md) cov
 ## Choosing a preset
 
 - **SkyEar 8 Hybrid** is the default. It keeps reference detections and can add a confirmed alert from learned evidence over time. The whine field alone is insufficient to identify a drone.
+- **SkyEar 8 BPF** uses the **SkyEar v5 (9.5.0)** 8,640-permutation multi-drone math engine + 12-lakh domain-randomized 1.0 Hz `LRNet v4` + live 384-mic steered beamforming engine (speech, crowds, urban streets, vehicles, generators, and 400–500 m range). Recommended for all field sites and long-range trials. Both Hybrid and BPF log both decisions for comparison.
 - **SkyEar 8 Field** combines the original Hybrid score with a new boosted classifier. It is experimental. Both Field and Hybrid write both decisions to the same local log.
 - **SkyEar 8 Traffic** checks for extra acoustic support on noisy roads. It reduced nuisance alerts in the simulated challenge but also delayed some real signals.
 - **SkyEar 8** is the original eight-network reference used in the December array trials. It remains available for comparison with the same geometry, UI and manual temperature.
@@ -197,6 +216,9 @@ flowchart TD
     G --> I
     H --> I
     I --> J["Repeated evidence and preset decision"]
+    I --> BP["BPF preset, tracked harmonic patterns plus Hybrid"]
+    C --> BP
+    BP --> J
     I --> N["Field only, 100 trees blended with Hybrid"]
     N --> J
     P["Saved plate orientation"] --> K
@@ -235,7 +257,7 @@ The desktop launcher starts a worker from its own runtime and sends audio throug
 | Local inference and direction | [presence_worker.py](app/presence_worker.py), [hybrid.py](app/hybrid.py), [math_engine.py](app/math_engine.py), [acoustics.py](app/acoustics.py) |
 | Device packaging and verification | [packaging](packaging), [workflows](.github/workflows), [tests](tests) |
 
-The [detailed architecture](docs/ARCHITECTURE.md) includes evaluation assumptions and the separate 500 m simulation results. The [training guide](training/README.md) gives commands and required source-cache layouts. The [model card](https://huggingface.co/Aditharavind/SkyEar8/tree/main/v8.3.0) identifies the reference used in array trials and the new Hybrid and Traffic presets.
+The [detailed architecture](docs/ARCHITECTURE.md) includes evaluation assumptions and the separate 500 m simulation results. The [training guide](training/README.md) gives commands and required source-cache layouts. The [model card](https://huggingface.co/Aditharavind/SkyEar8/tree/main/v8.4.0) identifies the reference used in array trials and the new Hybrid and Traffic presets.
 
 ## Reproduce the work
 

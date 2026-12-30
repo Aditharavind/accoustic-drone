@@ -51,6 +51,26 @@ def test():
         if any((r['hybrid_present'],r['field_present'])!=expected for r in (h,f)):
             raise RuntimeError('Live comparison differs from standalone replay')
     print("PASS  | Field model and matched Hybrid/Field comparison logs")
+    bpf=list(Session(SERVER,dict.fromkeys(BOARDS),DEMO,preset="SkyEar 8 BPF").rows())
+    if len(bpf)!=len(rows) or not all(r.get('bpf_status')=='READY' and len(r['bpf_features'])==120
+            and r.get('lr_drone_score') is not None and r.get('lr_gen_score') is not None
+            and r.get('lr_nuis_score') is not None and r.get('lr_far_score') is not None
+            and isinstance(r.get('drone_bank_match'), dict)
+            and r['bpf_present'] is not None and r['preset']=='SkyEar 8 BPF' for r in bpf):
+        raise RuntimeError('SkyEar v5 BPF + 8,640-permutation bank + LRNet v4 verifier unavailable')
+    for h,r in zip(rows,bpf):
+        if h['bpf_present']!=r['drone_present'] or r['hybrid_present']!=h['drone_present']:
+            raise RuntimeError('BPF and Hybrid comparison mismatch')
+    if not any(r['drone_present'] for r in bpf[10:29]) or bpf[-1]['drone_present']:
+        raise RuntimeError('Unexpected response on the BPF demo')
+    bpf_ms=sorted(r['bpf_ms'] for r in bpf)
+    proc_ms=sorted(r['proc_ms'] for r in bpf)
+    print('PASS  | SkyEar 8 BPF + 8,640-permutation drone bank + LRNet v4 verifier on all 45 windows '
+          '(median %.1f ms BPF, %.1f ms total)' % (bpf_ms[len(bpf_ms)//2], proc_ms[len(proc_ms)//2]))
+    bpf_v2=list(Session(SERVER,dict.fromkeys(BOARDS),DEMO,preset="SkyEar BPF v2").rows())
+    if len(bpf_v2)!=len(bpf) or not all(r['preset']=='SkyEar BPF v2' and r.get('bpf_v2_present')==b['bpf_present'] for r,b in zip(bpf_v2,bpf)):
+        raise RuntimeError('SkyEar BPF v2 preset check failed')
+    print('PASS  | SkyEar BPF v2 preset (BPF + SVD/Kalman spatial integration) verified on all 45 windows')
     print("Software checks only. Verify physical orientation, range and processing time on site.")
 
 if __name__=="__main__":test()

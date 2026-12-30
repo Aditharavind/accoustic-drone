@@ -1,5 +1,7 @@
 # How the detector decides
 
+The [SkyEar v5 (9.5.0) 8,640-permutation multi-drone math engine & 12-lakh 500 m detector](BPF.md) adds a parametric 8,640-permutation drone matched-filter bank (`drone_bank.py`), live 384-microphone steered narrowband beamformer (`beam384.py`), 1.0 Hz coherent harmonic & sharpness tensors, sub-68 Hz stationary generator peeling, a 389K-param Residual SE `LRNet v4` CNN trained on 1,200,000 unique domain-randomized windows, and a 4.5-second causal two-expert Noisy-OR verifier alongside Hybrid.
+
 The [v8.3.0 Field extension](FIELD_TRIAL.md) adds configurable orientation, a second fusion model and paired decision logging to the original architecture below.
 
 The app opens an input stream on the local machine and launches a Python worker from its own package. A local pipe carries packet batches and manual temperature changes. The worker verifies the reference model manifest before loading its components. The only live audio endpoints needed are the three plates. All 384 microphones are available to the direction estimators, while the presence classifier uses each plate mean and eight microphone channels from that plate.

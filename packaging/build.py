@@ -20,10 +20,11 @@ def main():
     cli.add_argument('mode',choices=['windows','x86_64','aarch64'])
     cli.add_argument('runtime',type=Path)
     cli.add_argument('destination',type=Path)
+    cli.add_argument('--name',default=None,help='Optional custom archive filename (e.g. windows_v5.zip)')
     args=cli.parse_args()
     mode=args.mode
     win=mode=='windows'
-    name={'windows':'SkyEar8_Hybrid_Windows_x64.zip','x86_64':'SkyEar8_Hybrid_Ubuntu_x86_64.tar.gz','aarch64':'SkyEar8_Hybrid_Jetson_ARM64.tar.gz'}[mode]
+    name=args.name or {'windows':'SkyEar8_Hybrid_Windows_x64.zip','x86_64':'SkyEar8_Hybrid_Ubuntu_x86_64.tar.gz','aarch64':'SkyEar8_Hybrid_Jetson_ARM64.tar.gz'}[mode]
     rt=args.runtime.resolve()
     target=args.destination.resolve()/name
     target.parent.mkdir(exist_ok=True,parents=True)
@@ -41,7 +42,7 @@ def main():
             assert not z.testzip()
             assert len(z.namelist())==len(set(k.lower() for k in z.namelist()))
             assert z.read('SkyEar360/SkyEar360.bat').startswith(b'@echo off')
-            for member in ('hybrid.json','field.json','array_layout.py','field_model.py'):
+            for member in ('beam384.py','drone_bank.py','nf_tracker.py','bpf.json','bpf.py','lr_net.py','lr_net.pt','rotor_vote.py','hybrid.json','field.json','array_layout.py','field_model.py'):
                 assert 'SkyEar360/'+member in z.namelist()
     else:
         assert (rt/'python/bin/python3').exists()

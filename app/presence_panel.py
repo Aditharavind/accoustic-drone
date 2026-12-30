@@ -10,8 +10,8 @@ from presence_client import ANGLE_DEMO, PRESET, PRESETS, SERVER, DEMO, Session, 
 
 DEMOS = [DEMO, ANGLE_DEMO]
 LABELS = ["unknown", "background", "car", "bus", "truck", "motorcycle", "scooter", "auto-rickshaw", "phone music", "machinery", "generator", "drone + generator", "drone", "multi"]
-NOTE = ("SkyEar 8 runs locally. Hybrid adds whine and spectral change. Field tests a new classifier trained with generator noise. Both use repeated confirmation, traffic filtering and "
-        "Kalman smoothing. Angles describe sound relative to the saved forward axis. The original DSP and math engine can request review without raising an alarm.")
+NOTE = ("SkyEar 9 runs locally. Choose SkyEar BPF v2 for the full combined engine (12-lakh 500 m LRNet v4 + 8,640-permutation math bank + 384-mic steered beamforming + Rank-3 SVD spatial noise filter & Kalman 3D tracker). "
+        "SkyEar 8 BPF and Hybrid log in parallel for comparison. Angles describe sound relative to the saved forward axis.")
 HEAD = """
 <script>
 (() => {
@@ -89,16 +89,28 @@ def banner(row):
     if flag and row.get("check_traffic"):
         message = "Strong low-angle sound. Check for engines or generators."
     if review:
-        title = "POSSIBLE DRONE · REVIEW"
-        message = "Acoustic checks agree. No SkyEar alarm. Verify the source."
+        title = "POSSIBLE DRONE · SPATIAL TRACK" if row.get("nf_review") else "POSSIBLE DRONE · REVIEW"
+        message = ("SVD spatial noise filter + Kalman tracker locked on a harmonic target. Verify the source."
+                   if row.get("nf_review") else "Acoustic checks agree. No SkyEar alarm. Verify the source.")
+    if row.get("nf_status") == "LEARNING":
+        message = "Learning site noise profile (keep drones away)… " + message
     if row.get("hybrid_suppressed"):
         message = "Noise filter active. Check visually for quiet drones."
     if row.get("additional_detection"):
         message = "Additional model alert. Check the sound source."
     elif row.get("hybrid_status") == "ERROR":
         message = "SkyEar 8 only. Hybrid offline. " + message
+    if row.get('preset') in ('SkyEar 8 BPF', 'SkyEar BPF v2'):
+        if row.get('bpf_v2_spatial_added') and row.get('preset') == 'SkyEar BPF v2':
+            message='BPF v2 SVD spatial track + neural confirmation. Verify the source.'
+        elif row.get('bpf_suppressed'):
+            message='BPF filtered a Hybrid alert. Check for quiet aircraft.'
+        elif row.get('bpf_added'):
+            message='BPF and model evidence. Verify the source.'
+        elif row.get('bpf_present') is None and flag is not None:
+            message='BPF unavailable. Showing the fallback detector.'
     if row.get('steady_low_bearing'):
-        message="Repeated low bearing. Verify the source before using this direction."
+        message+=" Repeated low bearing. Check for machinery."
     if row["state"]=="DEGRADED":
         message = "Reduced coverage · " + message
     detail = f'{mode} · {row["arrays_used"]}/3 arrays · {row["state"]} · {message}'
@@ -144,7 +156,7 @@ def summary(rows):
     if monitored:
         count=sum(r["whine_status"]=="PERSISTENT" for r in monitored)
         added=sum(bool(r.get('additional_detection')) for r in monitored)
-        location+=f" · Sustained tone on {count}/{len(monitored)} updates · {added} extra hybrid updates"
+        location+=f" · Sustained tone on {count}/{len(monitored)} updates · {added} additional alert updates"
     starts = sum(r["alarm_onset"] for r in usable)
     return (f"### {verdict}\n\n{len(positive)}/{len(usable)} usable updates active · "
             f"{starts} alert start{'s' if starts != 1 else ''} · {len(rows)-len(usable)} unavailable updates · {reviews} review updates{location}")

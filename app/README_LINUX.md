@@ -12,6 +12,8 @@ The monitor uses a local browser window. Inference remains on this computer and 
 
 Open **ARRAY LAYOUT** before capture. Enter the plate centres in metres and the yaw, tilt and roll of each plate in degrees. Preview and choose **Save for next run**, then restart capture. Verify angles using a known sound. Custom layouts use mathematical direction estimation. The additional DSP review requires factory geometry. Independent plate clocks prevent distance measurement from plate spacing.
 
+Choose **SkyEar 8 BPF** for the new harmonic tracking preset. The curves show possible blade-pass frequencies over two seconds. The bars show eight harmonic orders. One machine can produce several tracks. A separate direction engine follows the strongest sound. ALARM INPUT indicates that BPF evidence is available for decisions. MONITOR indicates that another preset controls the alarm. FALLBACK indicates the earlier detector is running without BPF support.
+
 **SkyEar 8 Field** tests a new fusion classifier trained with generator noise. Mark generator and drone + generator separately in the observer log.
 
 The **SkyEar 8 Traffic** preset can filter additional noisy alerts and may delay or miss a real drone. The **SkyEar 8** preset selects the previous tested reference. Logs are saved in the local logs folder. If the demo fails, check that you extracted the right architecture and that there is enough free memory. Slow ARM boards may miss the half-second processing deadline.

@@ -43,8 +43,9 @@ class WhineMonitor:
         path=root/'whine.pt'
         if self.cfg['version']!=2 or hashlib.sha256(path.read_bytes()).hexdigest()!=self.cfg['sha256']:
             raise ValueError('Unexpected propeller model')
-        self.model=WhineNet().eval()
-        self.model.load_state_dict(torch.load(path,map_location='cpu',weights_only=True))
+        self.device=torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        self.model=WhineNet().to(self.device).eval()
+        self.model.load_state_dict(torch.load(path,map_location=self.device,weights_only=True))
         self.threshold=float(self.cfg['threshold'])
         self.repeats=0
         self.last=None
@@ -54,7 +55,7 @@ class WhineMonitor:
     @torch.inference_mode()
     def update(self,arrays,end):
         if self.last is None or abs(end-self.last-.5)>.01:self.reset()
-        x=torch.from_numpy(from_arrays(arrays)).unsqueeze(0)
+        x=torch.from_numpy(from_arrays(arrays)).unsqueeze(0).to(self.device,non_blocking=True)
         score=float(self.model(x).sigmoid().item())
         if not np.isfinite(score):raise ValueError("Whine output is invalid")
         self.repeats=self.repeats+1 if score>self.threshold else 0

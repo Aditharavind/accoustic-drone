@@ -23,6 +23,7 @@ training/runs/*/cache/
 training/runs/*/blocks/
 training/runs/sky8v2/hybrid/
 training/runs/sky8v2/field400/
+training/runs/sky8v2/bpf84/
 training/runs/sky8v2/hard/
 training/runs/sky8v2/motor/
 training/runs/sky8v2/scenes/

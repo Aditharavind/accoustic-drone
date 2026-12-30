@@ -1,5 +1,5 @@
 SkyEar360 | Windows x64 | SkyEar 8 Hybrid | Local CPU edition
-Version 8.3.0
+Version 8.4.0
 
 1. Copy the whole SkyEar8_Hybrid_Windows_x64.zip to the Windows PC.
    Use Extract All to a short, writable location, for example C:\SkyEar.
@@ -26,7 +26,22 @@ Expect roughly 060 degrees and +20 degrees after warmup. This is a tone
 for checking the radar, so a drone alarm is not required.
 Press Stop and select Live arrays before a real test.
 
-The check also runs the reference, Traffic and Field presets.
+The check also runs the reference, Traffic, Field and BPF presets.
+
+Blade-pass frequency tracking
+
+Select SkyEar 8 BPF to use the new mathematical tracker in the alarm.
+BPF TRACKS shows possible blade-pass frequencies. The curve shows two
+seconds of pitch changes. Bars show the strength of harmonic orders
+one through eight. Two tracks can come from one machine. A tracked
+pitch alone does not identify a drone. The radar follows the strongest
+sound, which may be different from either pitch.
+
+ALARM INPUT means BPF scoring is available on the selected BPF preset.
+MONITOR means a different preset controls the alarm. FALLBACK means
+the BPF input is unavailable. Check all three plates and processor load.
+The earlier model still runs when the tracker is unavailable.
+Use an independent observer. Check for misses as well as false alarms.
 
 Reading the instrument
 

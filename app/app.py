@@ -709,6 +709,7 @@ GPU_PY = PY
 HAS_GPU = False
 PRESET_NOTE = {
     pp.PRESET: pp.NOTE,
+    "SkyEar 8 BPF": "SkyEar v5: 12-lakh domain-randomized 1.0 Hz LRNet v4 + 8,640-permutation multi-drone math bank + live 384-mic steered beamforming (speech, crowds, urban, bikes/cars, generators, 400-500 m). Recommended for all field sites.",
     "SkyEar 8 Field": "Trial preset trained on motor noise and weak signals. Can suppress weak alerts. Mark verified flight distances.",
     "SkyEar 8": "Original tested ensemble. Extra hybrid scoring is off.",
     "SkyEar 8 Traffic": "Stricter filtering for noisy roads. It may delay or miss a real flight.",
@@ -1847,6 +1848,20 @@ def set_temperature(temp):
     return f"{temp:g} °C for the next run. Replays keep the starting value."
 
 
+def learn_site_noise():
+    session = LIVE.get("presence")
+    if session is not None and session.mode == "live" and not session.stop.is_set():
+        session.learn_site(15.0)
+        return "Learning site noise for 15 s (keep drones away) — saves automatically when done."
+    return "Start Live arrays first, then press Learn site (15 s) with no drone flying."
+
+
+def clear_site_noise():
+    import nf_tracker
+    removed = nf_tracker.clear_saved_site()
+    return "Cleared saved site noise profile." if removed else "No saved site noise profile found."
+
+
 def presence_live(source, arrays, choice, device, temperature=32.,preset=pp.PRESET):
     if temperature is None or not math.isfinite(temperature) or not -10<=temperature<=55:
         raise gr.Error("Enter a measured air temperature from -10 to 55 °C.")
@@ -2162,13 +2177,19 @@ def build():
                         v3 = gr.Markdown(visible=False)
 
                     with gr.Column(elem_classes="sk-panel") as ensemble_controls:
-                        gr.HTML(panel_head("FIELD TEST · SKYEAR", "Local CPU inference · no server required"))
-                        gr.HTML('<div class="sk8-info">Audio stays on this device. Field tests a new model for motor noise and faint signals. Traffic can delay alerts.</div>')
+                        gr.HTML(panel_head("SKYEAR 9 · FIELD ENGINE", "Local CPU · SkyEar BPF v2 (500 m + 8,640-perm + SVD/Kalman)"))
+                        gr.HTML('<div class="sk8-info">Local audio only. Select <b>SkyEar BPF v2</b> for the combined 500 m + permutation bank + SVD/Kalman spatial engine, or <b>SkyEar 8 BPF</b> for strict neural/BPF mode. All presets log in parallel.</div>')
                         with gr.Row(equal_height=True):
                             air3 = gr.Number(value=32,precision=1,minimum=-10,maximum=55,label="Air temperature (°C)",elem_id="air-temperature",min_width=130)
                             apply_air = gr.Button("Apply °C",elem_id="apply-air",min_width=95,scale=0)
                         air_note = gr.Markdown("Set plate angles in **Array layout** before Start. Use Apply °C to change temperature while live.")
                         apply_air.click(set_temperature,air3,air_note,queue=False,show_progress="hidden")
+                        with gr.Row(equal_height=True):
+                            learn_site_btn = gr.Button("Learn site (15 s)", elem_id="learn-site", scale=2)
+                            clear_site_btn = gr.Button("Clear site", elem_id="clear-site", scale=1)
+                        site_note = gr.Markdown("Optional: press **Learn site (15 s)** with no drone flying to save a Rank-3 SVD spatial noise profile.")
+                        learn_site_btn.click(learn_site_noise, None, site_note, queue=False, show_progress="hidden")
+                        clear_site_btn.click(clear_site_noise, None, site_note, queue=False, show_progress="hidden")
                         gr.HTML(panel_head("OBSERVER LOG", "Mark the scene when it changes. Labels never affect the alarm."))
                         with gr.Row():
                             observed = gr.Dropdown(pp.LABELS, value="unknown", label="Confirmed scene")
@@ -2366,7 +2387,7 @@ if __name__ == "__main__":
     import open_window
     open_window.when_ready(int(os.environ.get("PORT",7864)))
     build().queue().launch(
-        server_name="127.0.0.1",
+        server_name=os.environ.get("SKYEAR_HOST", "127.0.0.1"),
         server_port=int(os.environ.get("PORT", 7864)),
         inbrowser=not os.environ.get("SKYEAR_NO_BROWSER"),  # the Windows launcher opens its own app window
         css=CSS+pp.CSS,

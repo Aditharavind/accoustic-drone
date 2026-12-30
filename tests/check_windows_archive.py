@@ -1,6 +1,7 @@
-import os,zipfile,subprocess,sys,hashlib,tempfile,shutil
+import sys
+import os,zipfile,subprocess,hashlib,tempfile,shutil
 from pathlib import Path
-z=Path.home()/'Desktop/SkyEar8_Hybrid_Windows_x64.zip'
+z=Path(sys.argv[1]) if len(sys.argv)>1 else Path.home()/'Desktop/SkyEar8_v8.4.0/SkyEar8_Hybrid_Windows_x64.zip'
 with tempfile.TemporaryDirectory(prefix='SkyEar portable test ') as t,zipfile.ZipFile(z) as package:
     package.extractall(t)
     app=Path(t)/'SkyEar360'
@@ -11,7 +12,7 @@ with tempfile.TemporaryDirectory(prefix='SkyEar portable test ') as t,zipfile.Zi
             ptr=int.from_bytes(r.read(4),'little')
             r.seek(ptr)
             assert r.read(6)==b'PE\0\0d\x86'
-    for p in ('SkyEar360.bat','Check_model.bat','app.py','presence_client.py','presence_panel.py','presence_worker.py','start.py','demo.npz'):
+    for p in ('SkyEar360.bat','Check_model.bat','app.py','presence_client.py','presence_panel.py','presence_worker.py','beam384.py','drone_bank.py','nf_tracker.py','bpf.json','bpf.py','lr_net.py','lr_net.pt','rotor_vote.py','start.py','demo.npz'):
         assert (app/p).is_file()
     print("Windows x64 entry points verified",flush=True)
     env=dict(os.environ,SKYEAR_NO_WINDOW='1',PYTHONDONTWRITEBYTECODE='1')

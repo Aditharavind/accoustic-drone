@@ -12,12 +12,14 @@ import sys
 import threading
 import time
 
-from presence_worker import BOARDS, HEADER, TEMP_ID, temperature_c
+from presence_worker import BOARDS, HEADER, LEARN_ID, TEMP_ID, temperature_c
 
 ROOT = Path(__file__).resolve().parent
 PRESET = "SkyEar 8 Hybrid"
 FIELD = "SkyEar 8 Field"
-PRESETS = [PRESET, "SkyEar 8 Traffic", "SkyEar 8", FIELD]
+BPF = "SkyEar 8 BPF"
+BPF_V2 = "SkyEar BPF v2"
+PRESETS = [PRESET, BPF_V2, BPF, "SkyEar 8 Traffic", "SkyEar 8", FIELD]
 ANGLE_DEMO = "Angle check · synthetic · 60° / +20°"
 DEMO = "Rotor demo · 24 s"
 SERVER = "This PC · CPU"
@@ -25,7 +27,7 @@ STOP = object()
 
 
 def command(mode, device, selected, temp=32., v2=True):
-    version = v2 if v2 in ("field","traffic") else "v2" if v2 else "v1"
+    version = v2 if v2 in ("field","traffic","bpf","bpf_v2") else "v2" if v2 else "v1"
     temp = temperature_c(temp)
     if device != SERVER or mode not in ("live","recording","hover","hover-fast","angle","angle-fast"):
         raise ValueError("Invalid local model configuration.")
@@ -181,6 +183,11 @@ class Session:
         self._send(HEADER.pack(value, TEMP_ID, 0))
         self.temperature = value
 
+    def learn_site(self, duration_s=15.0):
+        if self.mode != "live" or self.stop.is_set():
+            raise RuntimeError("Site noise learning is available during live audio only")
+        self._send(HEADER.pack(float(duration_s), LEARN_ID, 0))
+
     def _writer(self):
         if self.folder is not None:
             recording(self.folder, self.ips, self.stop, self.proc.stdin, self.replay)
@@ -202,7 +209,7 @@ class Session:
             raise ValueError("Select at least one array.")
         if self.mode == "live":
             validate_route(self.ips)
-        version={PRESET:True, "SkyEar 8 Traffic":"traffic", "SkyEar 8":False, FIELD:"field"}[self.preset]
+        version={PRESET:True, "SkyEar 8 Traffic":"traffic", "SkyEar 8":False, FIELD:"field", BPF:"bpf", BPF_V2:"bpf_v2"}[self.preset]
         cmd=command(self.mode,self.device,self.ips,self.temperature,version)
         import array_layout
         # Each worker owns one immutable snapshot, including temperature rebuilds.

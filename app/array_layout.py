@@ -16,6 +16,28 @@ def factory():
     layout=json.loads((ROOT/'jetson'/'layout.json').read_text())
     return {n:{k:float(layout['arrays'][n].get(k,0.)) for k in FIELDS} for n in NAMES}
 
+def preset_triangle():
+    return {
+        'A8':dict(x_m=0.0,forward_m=0.5,height_m=1.5,yaw_deg=0.0,tilt_deg=0.0,roll_deg=0.0),
+        'B2':dict(x_m=0.433,forward_m=-0.25,height_m=1.5,yaw_deg=120.0,tilt_deg=0.0,roll_deg=0.0),
+        'C9':dict(x_m=-0.433,forward_m=-0.25,height_m=1.5,yaw_deg=240.0,tilt_deg=0.0,roll_deg=0.0),
+    }
+
+def preset_simulink_rig():
+    """Physical 120-degree triangle with C9 facing 0 deg, B2 at 120 deg, A8 at 240 deg (Dec 17 / Simulink stand)."""
+    return {
+        'C9':dict(x_m=0.0,forward_m=0.52,height_m=1.27,yaw_deg=0.0,tilt_deg=0.0,roll_deg=0.0),
+        'B2':dict(x_m=0.45,forward_m=-0.26,height_m=1.27,yaw_deg=120.0,tilt_deg=0.0,roll_deg=0.0),
+        'A8':dict(x_m=-0.45,forward_m=-0.26,height_m=1.27,yaw_deg=240.0,tilt_deg=0.0,roll_deg=0.0),
+    }
+
+def preset_sector():
+    return {
+        'A8':dict(x_m=0.0,forward_m=0.0,height_m=1.5,yaw_deg=0.0,tilt_deg=10.0,roll_deg=0.0),
+        'B2':dict(x_m=1.0,forward_m=0.0,height_m=1.5,yaw_deg=45.0,tilt_deg=10.0,roll_deg=0.0),
+        'C9':dict(x_m=-1.0,forward_m=0.0,height_m=1.5,yaw_deg=315.0,tilt_deg=10.0,roll_deg=0.0),
+    }
+
 def values(layout):
     return [layout[n][k] for n in NAMES for k in FIELDS]
 
@@ -109,6 +131,10 @@ def editor(gr):
                     show=gr.Button('Preview layout')
                     apply=gr.Button('Save for next run',variant='primary')
                     restore=gr.Button('Load factory values')
+                with gr.Row():
+                    sim_btn=gr.Button('Preset: C9=0° / B2=120° / A8=240° (Simulink rig)')
+                    tri_btn=gr.Button('Preset: 120° triangle (A8=0°)')
+                    sec_btn=gr.Button('Preset: Forward sector (±45°)')
             with gr.Column(scale=1):
                 diagram=gr.HTML(preview(layout))
                 note=gr.Markdown(status)
@@ -123,6 +149,9 @@ def editor(gr):
         def defaults():
             x=factory()
             return [*values(x),preview(x),'Factory preview. Save to restore this layout.']
+        def load_preset(fn,label):
+            x=fn()
+            return [*values(x),preview(x),f'{label} preview · '+message(x)+'  \nPress **Save for next run** to apply.']
         def refresh():
             try:
                 x=load()
@@ -134,3 +163,6 @@ def editor(gr):
         show.click(lambda *v:update(False,*v),controls,[diagram,note],queue=False)
         apply.click(lambda *v:update(True,*v),controls,[diagram,note],queue=False)
         restore.click(defaults,None,[*controls,diagram,note],queue=False)
+        sim_btn.click(lambda:load_preset(preset_simulink_rig,'Simulink rig (C9=0°, B2=120°, A8=240°)'),None,[*controls,diagram,note],queue=False)
+        tri_btn.click(lambda:load_preset(preset_triangle,'120° triangle (A8=0°)'),None,[*controls,diagram,note],queue=False)
+        sec_btn.click(lambda:load_preset(preset_sector,'Forward sector'),None,[*controls,diagram,note],queue=False)

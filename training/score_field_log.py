@@ -1,4 +1,4 @@
-"""Compare simultaneous Hybrid and Field alerts by observer mark. No raw audio needed."""
+"""Compare simultaneous Hybrid, Field and BPF alerts by observer mark. No raw audio needed."""
 import argparse
 from itertools import groupby
 import json
@@ -13,10 +13,13 @@ def intervals(records):
         if label=='unknown':
             continue
         start=rows[0]['t_s']
+        presets=['hybrid','field']
+        if any('bpf_present' in r for r in rows):presets.append('bpf')
         usable=[r for r in rows if r['t_s']>=start+2 and r.get('state')=='OK'
-                and all(type(r.get(k)) is bool for k in ('hybrid_present','field_present'))]
+                and all(type(r.get(k+'_present')) is bool for k in presets)]
         result=dict(label=label,metres=metres,start_s=start,end_s=rows[-1]['t_s'],total=len(rows),paired=len(usable))
-        for preset in ('hybrid','field'):
+        result['bpf_unavailable']=sum(r.get('bpf_present') is None for r in rows) if 'bpf' in presets else None
+        for preset in presets:
             hits=[r for r in usable if r[preset+'_present']]
             result[preset]=dict(active=len(hits),first_active_s=hits[0]['t_s'] if hits else None)
         yield result

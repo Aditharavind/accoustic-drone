@@ -83,6 +83,8 @@ class Fusion:
         row['fusion_inputs']=sample.tolist()
         value=float(support(self.config,sample))
         threshold=self.config['threshold']
+        if not self.traffic:
+            row['original_fusion_score']=round(value,5)
         if getattr(self,'field',None) is not None:
             # Evaluate both rules on identical input without two audio pipelines.
             try:
@@ -92,7 +94,6 @@ class Fusion:
                 if self.use_field:raise
                 self.field=None
             else:
-                row['original_fusion_score']=round(value,5)
                 row['field_tree_score']=round(tree,5)
                 row['field_score']=round(field_score,5)
                 if row.get('traffic_veto') or row.get('traffic_suppressed'):
@@ -123,4 +124,6 @@ class Fusion:
         row['hybrid_suppressed']=bool(row['drone_present'] and not active)
         row.update(fusion_score=round(value,5),fusion_confirmed=bool(confirmed),
                    additional_detection=boost,alarm_onset=active and not self.active,drone_present=active)
+        if not self.traffic and not getattr(self,'use_field',False):
+            row['hybrid_present']=active
         self.active=active
